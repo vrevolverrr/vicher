@@ -54,15 +54,25 @@ function setup(record: Partial<ChatRecord> = {}, title?: string, claudeModels: P
     remove: async (path) => { disk.delete(path); },
   });
   const events: { [K in keyof ChatEvents]: Mock } = { changed: vi.fn(), switched: vi.fn(), lost: vi.fn(), notice: vi.fn(), warn: vi.fn() };
+  /** The profile note; a test sets `text`, or `broken` to make it unreadable. */
+  const profile = {
+    text: null as string | null,
+    broken: false,
+    read: async (): Promise<string | null> => {
+      if (profile.broken) throw new Error('disk gone');
+      return profile.text;
+    },
+    change: async (next: (text: string | null) => string): Promise<void> => { profile.text = next(profile.text); },
+  };
   const chat = new Chat({ id: ID, agent: 'claude', title: '', updatedAt: 0, turns: [], ...record }, {
-    defaults, agents: { claude: adapter('claude'), codex: adapter('codex') }, models: { claude: claudeModels, codex: Promise.resolve([]) }, store, cwd: '/vault',
+    defaults, agents: { claude: adapter('claude'), codex: adapter('codex') }, models: { claude: claudeModels, codex: Promise.resolve([]) }, store, cwd: '/vault', profile,
   }, events);
   const session = (index = -1): FakeSession => sessions.at(index)!;
   /** The session takes in the last message it was sent, answers `text` and ends the turn. */
   const answer = (text = 'Because.', from = session()): void => {
     from.emit({ type: 'user', id: from.sent.at(-1)!.id }, { type: 'text', delta: text }, { type: 'done', status: 'completed' });
   };
-  return { chat, defaults, sessions, session, store, events, answer };
+  return { chat, defaults, sessions, session, store, events, answer, profile };
 }
 
 /** A view that writes down each call it gets. */
@@ -266,6 +276,61 @@ describe('Chat', () => {
       { type: 'highlight', step: { path: 'waves.md', quote: 'speed changes', comment: 'There' } },
     ]);
     expect(JSON.stringify(parts)).not.toContain('@Highlight');
+  });
+
+  it('gives each session the student profile with its first message only, and a new agent its own copy', async () => {
+    const { chat, session, answer, profile } = setup();
+    profile.text = 'Year 2 physics.\n\n## Concepts\n- chain rule: shaky, 2020-01-01\n';
+    chat.open(); await settle();
+    const first = chat.send(context);
+    await settle();
+    answer();
+    await first;
+    const second = chat.send(context);
+    await settle();
+    answer();
+    await second;
+    await chat.choose('codex', {});
+    void chat.send(context);
+    await settle();
+
+    expect(session(0).sent.map(({ text }) => text.includes('<student>'))).toEqual([true, false]);
+    expect(session(0).sent[0]!.text).toMatch(/^<student>\nYear 2 physics\.\n\n## Concepts\n- chain rule: shaky, \d+ months ago\n<\/student>\n\n/);
+    expect(session().sent[0]!.text).toContain('<student>');
+  });
+
+  it('sends the message without a profile when there is no note', async () => {
+    const { chat, session } = setup();
+    chat.open(); await settle();
+    void chat.send(context);
+    await settle();
+
+    expect(session().sent[0]!.text).toMatch(/^Why is the sky blue\?/);
+  });
+
+  it('still sends the message when the profile cannot be read, and warns', async () => {
+    const { chat, session, events, profile } = setup();
+    profile.broken = true;
+    chat.open(); await settle();
+    void chat.send(context);
+    await settle();
+
+    expect(session().sent[0]!.text).toMatch(/^Why is the sky blue\?/);
+    expect(events.warn).toHaveBeenCalledWith('Could not read the student profile: disk gone');
+  });
+
+  it('records a concept line in the student profile and keeps the line out of the reply', async () => {
+    const { chat, answer, profile } = setup();
+    chat.open(); await settle();
+    const sending = chat.send(context);
+    await settle();
+    answer('Light scatters.\n@Concept("Rayleigh scattering")\n@Concept("blue sky", "known")\n@Concept("wavelength", "known")\n');
+    const turns = await sending;
+    await settle();
+
+    // The student's message names the blue sky, not wavelength, so only that claim of "known" stands.
+    expect(profile.text).toMatch(/^# Student\n\n## Concepts\n- Rayleigh scattering: met, \d{4}-\d\d-\d\d\n- blue sky: known, \d{4}-\d\d-\d\d\n$/);
+    expect(turns[0]!.parts).toEqual([{ type: 'text', text: 'Light scatters.\n' }]);
   });
 
   it('saves after each message taken in and each reply ended', async () => {

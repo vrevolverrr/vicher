@@ -7,6 +7,7 @@ import { ChatDefaults } from '@/chat/ChatDefaults';
 import { type ChatRecord, newChat } from '@/chat/ChatRecord';
 import { ChatPicker } from '@/chat/obsidian/ChatPicker';
 import { ChatStore } from '@/chat/ChatStore';
+import { StudentProfileFile } from '@/context/obsidian/StudentProfileFile';
 import { VicherSettingTab, obsidianUserEnv } from '@/settings/obsidian/VicherSettingTab';
 import { highlightMarks } from '@/tour/obsidian/highlightMarks';
 import { playLayoutDemo } from '@/chat/obsidian/playLayoutDemo';
@@ -36,6 +37,7 @@ export default class VicherPlugin extends Plugin {
   tour!: HighlightTour;
   private stage!: NoteHighlights;
   private chats!: ChatStore;
+  private profile!: StudentProfileFile;
 
   async onload(): Promise<void> {
     const userEnv = obsidianUserEnv(this.app, () => this.restartChats());
@@ -45,6 +47,7 @@ export default class VicherPlugin extends Plugin {
     this.addSettingTab(new VicherSettingTab(this.app, this, userEnv));
     const pluginDir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
     this.chats = new ChatStore(vaultChatFiles(this.app.vault.adapter, `${pluginDir}/chats`));
+    this.profile = new StudentProfileFile(this.app.vault);
 
     this.files = new VaultFileIndex(this.app, this);
     this.stage = new NoteHighlights(this.app, {
@@ -119,6 +122,7 @@ export default class VicherPlugin extends Plugin {
     return new Chat(saved ?? newChat(id, this.defaults.agent), {
       defaults: this.defaults, agents: this.agents, models: this.models, store: this.chats,
       cwd: vault instanceof FileSystemAdapter ? vault.getBasePath() : '',
+      profile: this.profile,
     }, events);
   }
 

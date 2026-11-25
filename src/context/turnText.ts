@@ -9,9 +9,9 @@ interface TurnAgent extends Pick<TurnInput, 'skillSyntax'>, Pick<AgentAdapter, '
   root: string;
 }
 
-/** What the agent receives for a message: the message with the open note, its attachments and the selection around it. */
-export async function turnText({ message, attachments, note, selection }: ChatContext, { skillSyntax, fileMention, root }: TurnAgent): Promise<string> {
+/** What the agent receives for a message: the message with the open note, its attachments and the selection around it, and the student's profile when the session has not had it. */
+export async function turnText({ message, attachments, note, selection }: ChatContext, { skillSyntax, fileMention, root }: TurnAgent, student?: string): Promise<string> {
   const files = turnFiles(attachments, root, fileMention);
   const fileTexts = await readTexts(files.filter(({ mention }) => mention === undefined).map(({ path }) => path));
-  return buildTurn({ message, skillSyntax, note, selection, files, fileTexts });
+  return buildTurn({ message, skillSyntax, note, selection, files, fileTexts, student });
 }

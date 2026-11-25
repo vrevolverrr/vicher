@@ -16,7 +16,14 @@ const Highlight = z.object({
   line: z.number().int().positive().optional().catch(undefined),
 });
 
-const ACTIONS = { Title, Highlight } as const;
+/** Records a concept in the student's profile: one the reply taught, or one whose state the student's own words gave. */
+const Concept = z.object({
+  name: z.string().trim().min(2).max(60).regex(/^[^\n\r]*$/),
+  // A state the action does not take costs only the state: the concept still counts as taught.
+  state: z.enum(['known', 'shaky']).optional().catch(undefined),
+});
+
+const ACTIONS = { Title, Highlight, Concept } as const;
 
 type ReplyAction = { [N in keyof typeof ACTIONS]: { name: N; params: z.output<(typeof ACTIONS)[N]> } }[keyof typeof ACTIONS];
 

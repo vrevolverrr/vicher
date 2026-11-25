@@ -9,6 +9,12 @@ describe('buildTurn', () => {
       '<note path="a.md"/>\n\n<selection source="chat" chatId="chat-1">\nEarlier explanation\n</selection>\n\nWhy?',
     );
   });
+  it('carries the student profile first, when the session has not had it', () => {
+    expect(buildTurn({ message: 'why?', skillSyntax: SLASH, note: { path: 'a.md' }, student: '- chain rule: shaky, 4 days ago' })).toBe(
+      '<student>\n- chain rule: shaky, 4 days ago\n</student>\n\n<note path="a.md"/>\n\nwhy?',
+    );
+  });
+
   it('points at the open document and carries the exact selection, before the message', () => {
     expect(
       buildTurn({

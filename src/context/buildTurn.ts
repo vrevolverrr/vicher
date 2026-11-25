@@ -16,14 +16,17 @@ export interface TurnInput {
   /** The start of the files to carry, by absolute path. A file without text is named only. */
   fileTexts?: ReadonlyMap<string, FileText>;
   selection?: NoteQuote;
+  /** The student's profile, on the first message a session gets. */
+  student?: string;
 }
 
 /**
  * Each turn points at the open document and where the student is looking, and carries the exact selection.
  * A message whose skill runs only at the start of the prompt goes first.
  */
-export function buildTurn({ message, skillSyntax, note, files, fileTexts, selection }: TurnInput): string {
+export function buildTurn({ message, skillSyntax, note, files, fileTexts, selection, student }: TurnInput): string {
   const context: string[] = [];
+  if (student) context.push(`<student>\n${student}\n</student>`);
   if (note) context.push(noteElement(note));
   for (const { path, mention } of files ?? []) context.push(mention ?? attachmentElement(path, fileTexts?.get(path)));
   const quote = quoteOf(selection);

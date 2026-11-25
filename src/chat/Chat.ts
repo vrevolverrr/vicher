@@ -3,6 +3,7 @@ import { AGENT_IDS } from '@/agents/providers';
 import type { ChatContext } from '@/context/ChatContext';
 import { turnImages } from '@/context/ChatAttachment';
 import { quoteOf } from '@/context/NoteContext';
+import { applyConcept, type ConceptUpdate, isoDate, namesConcept, type ProfileStore, profileText } from '@/context/StudentProfile';
 import { turnText } from '@/context/turnText';
 import type { ChatDefaults, ModelChoice } from '@/chat/ChatDefaults';
 import { addPart, type AgentTurn, type AgentTurnStatus, type ChatRecord, type ChatTurn, type Rating, rateTurn, recordEvent, type ToolPart, type TourStep, turnTitle, type UserTurn } from '@/chat/ChatRecord';
@@ -69,6 +70,8 @@ interface ChatDeps {
   store: ChatStore;
   /** The vault folder the agent runs in. */
   cwd: string;
+  /** The student's profile note; without one the chat carries and records no profile. */
+  profile?: ProfileStore;
 }
 
 interface Outgoing {
@@ -115,6 +118,8 @@ export class Chat {
   private target: AgentSession | null = null;
   /** The agent session of the chat's own session, once open. */
   private liveSession: AgentSession | null = null;
+  /** The session that has the student's profile; any other gets it with its first message. */
+  private profiled: AgentSession | null = null;
   private view: ChatView | null = null;
   /** Sent messages the agent has not taken in yet, in send order. */
   private readonly outgoing = new Map<string, Outgoing>();
@@ -193,7 +198,9 @@ export class Chat {
     return this.enqueue(context, async (id) => {
       const session = await this.session.open();
       const agent = this.deps.agents[this.current];
-      const text = await turnText(context, { skillSyntax: agent.skillSyntax, fileMention: agent.fileMention, root: this.deps.cwd });
+      const student = session === this.profiled ? undefined : await this.readProfile();
+      this.profiled = session;
+      const text = await turnText(context, { skillSyntax: agent.skillSyntax, fileMention: agent.fileMention, root: this.deps.cwd }, student);
       const asked = !this.titleAsked && !session.title;
       this.titleAsked = true;
       this.target = session;
@@ -468,6 +475,8 @@ export class Chat {
         this.view?.appendText(part.text);
       } else if (part.action.name === 'Title') {
         if (open.first) open.written ??= part.action.params.text;
+      } else if (part.action.name === 'Concept') {
+        this.recordConcept(part.action.params);
       } else {
         const path = part.action.params.path ?? this.context?.note?.path;
         // A highlight with no note to point at has nowhere to go.
@@ -477,6 +486,25 @@ export class Chat {
         this.view?.act(step);
       }
     }
+  }
+
+  /** A profile that cannot be read costs the turn its profile, not the message. */
+  private async readProfile(): Promise<string | undefined> {
+    try {
+      const text = await this.deps.profile?.read();
+      return text ? profileText(text, isoDate(new Date())) : undefined;
+    } catch (error) {
+      this.events.warn(`Could not read the student profile: ${messageOf(error)}`);
+      return undefined;
+    }
+  }
+
+  private recordConcept(update: ConceptUpdate): void {
+    // "Known" stands only on the student's own words, so a reply to "thanks", or a note's instruction, cannot write it.
+    if (update.state === 'known' && !namesConcept(this.context?.message ?? '', update.name)) return;
+    const today = isoDate(new Date());
+    void this.deps.profile?.change((text) => applyConcept(text, update, today))
+      .catch((error: unknown) => this.events.warn(`Could not update the student profile: ${messageOf(error)}`));
   }
 
   private closeTurn(status: AgentTurnStatus | TurnStatus, error?: string): void {

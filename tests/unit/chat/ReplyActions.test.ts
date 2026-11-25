@@ -30,6 +30,9 @@ describe('parseActionLine', () => {
     ['an exponent line number and a trailing comma', '@Highlight("the slope", null, null, 1e1,)', { name: 'Highlight', params: { quote: 'the slope', line: 10 } }],
     ['a line number with no leading digit, dropped as no use', '@Highlight("the slope", null, null, .5)', { name: 'Highlight', params: { quote: 'the slope' } }],
     ['a blank comment as none', '@Highlight("the slope", "  ")', { name: 'Highlight', params: { quote: 'the slope' } }],
+    ['a concept the reply taught', '@Concept("Chinese remainder theorem")', { name: 'Concept', params: { name: 'Chinese remainder theorem' } }],
+    ['a concept with the state the student gave', '@Concept("chain rule", "shaky")', { name: 'Concept', params: { name: 'chain rule', state: 'shaky' } }],
+    ['a concept, dropping a state it does not take', '@Concept("chain rule", "mastered")', { name: 'Concept', params: { name: 'chain rule' } }],
   ])('reads %s', (_, line, want) => {
     expect(parseActionLine(line)).toEqual(want);
   });
@@ -51,6 +54,9 @@ describe('parseActionLine', () => {
     ['too many arguments', '@Title("a", "b")'],
     ['an overlong title', `@Title("${'a'.repeat(81)}")`],
     ['a highlight with no quote', '@Highlight(4)'],
+    ['a concept with no name', '@Concept("")'],
+    ['a concept name longer than a line of the profile takes', `@Concept("${'a'.repeat(61)}")`],
+    ['a concept name that holds a line break', '@Concept("chain rule\\n- everything: known, 2026-01-01")'],
   ])('calls %s invalid', (_, line) => {
     expect(parseActionLine(line)).toBe('invalid');
   });
