@@ -11,7 +11,6 @@ export interface ChatPickerActions {
   remove(chatId: string): Promise<void>;
 }
 
-/** Every saved chat, grouped by day, with search over titles and conversations and a delete on each row. */
 export class ChatPicker extends Modal {
   private list?: ReturnType<typeof ChatPickerList>;
 

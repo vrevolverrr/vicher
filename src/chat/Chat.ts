@@ -15,7 +15,6 @@ import { messageOf } from '@/shared/messageOf';
 /** Asked in the turn, not the system prompt: Codex's default model skips it far more often there. */
 const TITLE_REQUEST = '<naming>After your answer, add a blank line and a last line @Title("<at most six words>") naming this conversation, for example @Title("Eigenvalues of symmetric matrices"). The app hides that line from the student.</naming>';
 
-/** What the chat tells whoever draws it. */
 export interface ChatEvents {
   /** Working, failed, the background tasks, the agent, its model or the permission policy changed. */
   changed(): void;
@@ -61,13 +60,10 @@ export interface ChatView {
 }
 
 interface ChatDeps {
-  /** Where a new chat starts: the app's agent and choices, which follow this chat's picks. */
   defaults: ChatDefaults;
   agents: Record<AgentId, AgentAdapter>;
-  /** Each CLI's model list, read once per plugin load. */
   models: Record<AgentId, Promise<ModelOption[]>>;
   store: ChatStore;
-  /** The vault folder the agent runs in. */
   cwd: string;
 }
 
@@ -75,13 +71,11 @@ interface Outgoing {
   context: ChatContext;
   resolve: (turns: AgentTurn[]) => void;
   reject: (error: Error) => void;
-  /** Hands the message to a session. */
   deliver: (id: string) => Promise<void>;
   /** Handed to a session, so the chat is not idle until the agent takes it in or drops it. */
   passed: boolean;
 }
 
-/** The agent turn being written. */
 interface OpenTurn {
   turn: AgentTurn;
   filter: Pick<ReplyActions, 'push' | 'flush'>;
@@ -92,7 +86,6 @@ interface OpenTurn {
   written?: string;
 }
 
-/** The one hidden turn that fixes the failed figures of a reply. */
 interface Repair {
   /** The reply's place in the record. */
   index: number;
@@ -109,23 +102,18 @@ export class Chat {
   private chat: ChatRecord;
   private choices: Record<AgentId, ModelChoice>;
   private session!: ChatSession;
-  /** The agent this chat talks to; the defaults' agent is only where a new chat starts. */
   private current: AgentId;
   /** The session the last message went to: what Stop and a task's stop act on. */
   private target: AgentSession | null = null;
   /** The agent session of the chat's own session, once open. */
   private liveSession: AgentSession | null = null;
   private view: ChatView | null = null;
-  /** Sent messages the agent has not taken in yet, in send order. */
   private readonly outgoing = new Map<string, Outgoing>();
-  /** Taken in; each resolves at the next idle with the agent turns after its own. */
   private answered: { index: number; resolve: (turns: AgentTurn[]) => void }[] = [];
-  /** Messages kept from the session while it is being replaced. */
   private held: string[] = [];
   /** Hands messages to the session one at a time, so they reach it in send order. */
   private outbox: Promise<void> = Promise.resolve();
   private writingTurn: OpenTurn | null = null;
-  /** A CLI turn is running. */
   private cliTurn = false;
   /** The message the agent last took in; a highlight that names no note points at its note. */
   private context: ChatContext | undefined;
@@ -136,7 +124,6 @@ export class Chat {
   private holding = 0;
   /** The last save; the store writes one at a time, so it ends after every earlier one. */
   private saving: Promise<void> = Promise.resolve();
-  /** Reading the title of the chat's first reply. */
   private titling: Promise<void> = Promise.resolve();
   private restartAtIdle = false;
   private switching = false;
@@ -154,7 +141,6 @@ export class Chat {
     ])) as Record<AgentId, ModelChoice>;
   }
 
-  /** The latest record, including turns that ended while no one was looking. */
   get record(): ChatRecord { return this.chat; }
   get turns(): readonly ChatTurn[] { return this.chat.turns; }
   /** Messages sent and not yet taken in, in send order. */
@@ -320,7 +306,7 @@ export class Chat {
     });
   }
 
-  /** Hands held messages to the session, unless it is being replaced. */
+  /** Hands held messages to the session, unless it is being replaced or a repair runs. */
   private flush(): void {
     if (this.holding) return;
     const ids = this.held;
@@ -391,7 +377,6 @@ export class Chat {
       case 'done': {
         const hidden = this.writingTurn?.repair;
         this.cliTurn = false;
-        // Diagnosis only: kept out of the saved chat and the reply, which show the short error.
         if (event.detail) console.error(`Vicher: ${event.error ?? 'the agent failed'}\n${event.detail}`);
         if (this.writingTurn || event.status !== 'completed') {
           this.startTurn(prompt);
@@ -400,7 +385,7 @@ export class Chat {
         if (event.status === 'failed') {
           // A failed repair is a figure's failure, which its error card shows.
           if (!hidden) this.hasFailed = true;
-          // The CLI may have died with the turn; a new process resumes the conversation, and costs one start if it had not.
+          // The CLI may have died with the turn, which Chat cannot see, so a new process resumes the conversation.
           this.restartAtIdle = true;
         }
         break;
@@ -419,7 +404,6 @@ export class Chat {
     return `${this.running} ${this.hasFailed} ${this.tasks.map(({ id }) => id).join()}`;
   }
 
-  /** The agent took message `id` in: the turn before it, if any, was steered, and the message joins the record. */
   private taken(id: string): void {
     const entry = this.outgoing.get(id);
     if (!entry) return;
@@ -470,7 +454,6 @@ export class Chat {
         if (open.first) open.written ??= part.action.params.text;
       } else {
         const path = part.action.params.path ?? this.context?.note?.path;
-        // A highlight with no note to point at has nowhere to go.
         if (!path) continue;
         const step: TourStep = { ...part.action.params, path };
         open.turn = addPart(open.turn, { type: 'highlight', step });
@@ -498,7 +481,6 @@ export class Chat {
     if (repairing) this.startRepair(index);
   }
 
-  /** No failure is asked for here: figures may still be running, so every reply that passes waits for them in `runRepair`. */
   private mayRepair(status: AgentTurnStatus): boolean {
     return status === 'completed' && !this.repair && this.view !== null && !this.tasks.length
       && this.target === this.liveSession && !this.passing && !this.continuesSteered;
@@ -536,11 +518,9 @@ export class Chat {
     const fixes = repairFixes(reply, failures);
     if (!fixes) return;
     const drawn = await view.repair(fixes);
-    // An undrawn fix is never saved, and a view that went took its drawing with it.
     if (attached()) this.changeTurn(repair.index, (turn) => applyFixes(turn, drawn));
   }
 
-  /** Resolves with the hidden turn's reply, or undefined when it did not complete. Not in `outgoing` and not through `turnText`: no note, selection or title request. */
   private hiddenTurn(repair: Repair, failures: readonly FigureFailure[]): Promise<string | undefined> {
     return new Promise((resolve) => {
       repair.end = resolve;
@@ -548,7 +528,6 @@ export class Chat {
     });
   }
 
-  /** The agent took the repair message in. Output before this belongs to an ordinary turn, which ends here as `taken` ends one. */
   private repairTaken(repair: Repair): void {
     if (this.writingTurn) this.closeTurn('steered');
     const filter = { push: (delta: string): ShownPart[] => { repair.text += delta; return []; }, flush: (): ShownPart[] => [] };
@@ -573,21 +552,18 @@ export class Chat {
     this.commit({ ...this.chat, turns: this.chat.turns.map((turn, i) => (i === index && turn.role === 'agent' ? change(turn) : turn)) });
   }
 
-  /** The chat's first reply names it: the agent's own title if its CLI names conversations, else the one it was asked to write. */
   private async retitle(written: string | undefined): Promise<void> {
     const title = (await this.liveSession?.title?.().catch(() => undefined)) ?? written;
     if (!title || title === this.chat.title) return;
     this.commit({ ...this.chat, title });
   }
 
-  /** Replaces the record and saves it, so a restart can show it and the agent can resume it. */
   private commit(next: ChatRecord): void {
     this.chat = { ...next, updatedAt: Date.now() };
     const saved = this.chat;
     this.saving = this.deps.store.save(saved).catch((error: unknown) => this.events.warn(`Could not save this chat: ${messageOf(error)}`));
   }
 
-  /** No CLI turn or repair runs and no message is on its way to the agent; messages held for a new session do not count. */
   private get idle(): boolean {
     return !this.repair && !this.cliTurn && !this.passing;
   }
@@ -627,7 +603,6 @@ export class Chat {
     return (this.idle && !this.tasks.length) || this.closed ? Promise.resolve() : new Promise((resolve) => this.settleWaiters.push(resolve));
   }
 
-  /** Keeps new messages from the session until it is idle and `work` has run, then hands them to the session now in place. */
   private async whileHolding(work: () => Promise<void>): Promise<void> {
     this.holding++;
     try {
@@ -639,10 +614,8 @@ export class Chat {
     }
   }
 
-  /** Opens a session for `agent`, resuming `resume`, and closes the old one. The returned promise ends when the old one is closed. */
   private replaceSession(agent: AgentId, resume?: string): Promise<void> {
     const previous = this.session as ChatSession | undefined;
-    // A restart waiting for idle is moot: the new session starts with the settings now in force.
     this.restartAtIdle = false;
     this.liveSession = null;
     this.target = null;
@@ -663,7 +636,6 @@ export class Chat {
     });
     this.session = session;
     if (this.tasks.length) {
-      // The old process takes its tasks with it, so they show as stopped rather than done.
       for (const { id, description } of this.tasks) this.view?.notice({ type: 'notice', task: id, description, status: 'stopped', text: 'The agent restarted' });
       this.tasks = [];
       this.view?.background([]);
@@ -677,7 +649,6 @@ export class Chat {
     });
     return previous?.close() ?? Promise.resolve();
   }
-  /** Moves a saved model to the newest version of its family once the CLI's list arrives. */
   private async upgradeChoice(): Promise<void> {
     const agent = this.current;
     const choice = this.choices[agent];
@@ -709,7 +680,6 @@ export class Chat {
     if (this.chat.turns.length) await this.deps.store.save(this.chat);
   }
 
-  /** One change of agent or model at a time; a failure is shown, not thrown. */
   private async changing(work: () => Promise<void>): Promise<void> {
     this.switching = true;
     try {

@@ -21,7 +21,6 @@ interface ChatViewHost extends Pick<ChatHost, 'files' | 'images' | 'tour'> {
   createChat(id: string, saved: ChatRecord | null, events: ChatEvents): Chat;
 }
 
-/** One Obsidian pane containing independent, concurrently running chats. */
 export class ChatView extends ItemView {
   private panes = new Map<string, ChatPane>();
   private readonly opening = new Map<string, Promise<void>>();

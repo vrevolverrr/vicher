@@ -82,7 +82,6 @@ export class ChatStore {
     });
   }
 
-  /** The index as last written; empty when the file is missing or corrupt, which `list` then refills from the chat files. */
   private async readIndex(): Promise<Map<string, ChatSummary>> {
     if (!this.index) {
       const text = await this.files.read(INDEX);

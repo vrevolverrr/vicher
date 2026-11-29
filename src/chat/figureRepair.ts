@@ -8,7 +8,6 @@ export interface FigureFailure {
   error: string;
 }
 
-/** What the hidden turn asks. It carries neither the failed source nor the figure contract, which the conversation already holds. */
 export function repairMessage(failures: readonly FigureFailure[]): string {
   const lines = failures.map(({ ordinal, error }) => `Figure ${ordinal + 1} of your last reply failed: ${error.replace(/\r?\n/g, ' ').slice(0, LIMITS.repairError)}`);
   return `<figure-repair>
@@ -25,7 +24,6 @@ export function repairFixes(reply: string, failures: readonly FigureFailure[]): 
   return new Map(failures.map(({ ordinal }, index) => [ordinal, fences[index].text]));
 }
 
-/** `turn` with the figures numbered in `fixes` replaced in its text. */
 export function applyFixes(turn: AgentTurn, fixes: ReadonlyMap<number, string>): AgentTurn {
   let first = 0;
   const parts = turn.parts.map((part) => {

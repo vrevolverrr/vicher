@@ -12,7 +12,6 @@ export class ChatSession {
     private readonly agent: AgentAdapter,
     private readonly choice: () => ModelChoice,
     private readonly options: {
-      /** The vault folder the agent runs in. */
       cwd: string;
       /** The `AgentSession.id` of the conversation to continue. */
       resume?: string;
@@ -66,7 +65,6 @@ export class ChatSession {
       return await open(saved);
     } catch (error) {
       if (!(error instanceof ConversationNotFoundError)) throw error;
-      // The CLI cleans up old conversations; the chat goes on with a new one, and the student is told.
       const session = await open();
       onLost?.();
       return session;

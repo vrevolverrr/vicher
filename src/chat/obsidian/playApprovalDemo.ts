@@ -49,7 +49,6 @@ const QUESTIONS: readonly AgentQuestion[] = [
   },
 ];
 
-/** Exercises the real approval flow with scripted requests; answers never execute the sample actions. */
 export async function playApprovalDemo(openChat: () => Promise<DemoChat | null>): Promise<void> {
   const chat = await openChat();
   if (!chat) return;
@@ -84,7 +83,6 @@ export async function playApprovalDemo(openChat: () => Promise<DemoChat | null>)
   await chat.playTurn('Preview approval prompts.', session, '');
 }
 
-/** An answer the demo waits on, settled with `cancelled` once `signal` aborts. */
 function waitFor<T>(signal: AbortSignal, cancelled: T): { answer: (value: T) => void; reply: Promise<T>; dispose: () => void } {
   let answer!: (value: T) => void;
   const reply = new Promise<T>((resolve) => { answer = resolve; });

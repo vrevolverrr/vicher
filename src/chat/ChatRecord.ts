@@ -5,7 +5,6 @@ import { type ChatAttachment, isStored } from '@/context/ChatAttachment';
 
 export type ToolPart = Extract<AgentEvent, { type: 'tool' }>;
 
-/** One stop of a walk through the student's notes. */
 export interface TourStep {
   /** Relative to the vault. */
   path: string;
@@ -40,7 +39,6 @@ export interface AgentTurn {
   error?: string;
   /** Milliseconds since the epoch when the turn ended. */
   at: number;
-  /** The student's thumb on the reply; absent until they give one. */
   rating?: Rating;
   /** `promptId` of the system prompt the agent ran under; absent for a scripted turn. */
   prompt?: string;
@@ -90,12 +88,10 @@ export interface ChatSummary {
 const TITLE_LENGTH = 48;
 const SEARCH_TEXT_LENGTH = 4000;
 
-/** A chat with no turns yet; it is saved by its first turn. */
 export function newChat(id: string, agent: AgentId): ChatRecord {
   return { id, agent, title: '', updatedAt: Date.now(), turns: [] };
 }
 
-/** Whether a message of the chat shows the stored image or paste, so its file must stay. */
 export function usesStoredFile(turns: readonly ChatTurn[], path: string): boolean {
   return turns.some((turn) => turn.role === 'user' && turn.attachments?.some((attachment) => isStored(attachment) && attachment.path === path));
 }
@@ -122,7 +118,6 @@ export function chatTitle(message: string): string {
   return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1).trimEnd()}…` : line;
 }
 
-/** A chat takes its title from its first message, or the name of the first thing attached when there is none. */
 export function turnTitle({ message, attachments }: UserTurn): string {
   return chatTitle(message.trim() ? message : (attachments?.[0]?.name ?? ''));
 }

@@ -26,21 +26,16 @@ const MAX_INPUT_HEIGHT = 192;
 export interface ComposerHost {
   /** The vault files that match what was typed after `@`. */
   mentions(query: string): MentionFile[];
-  /** Sends the message in the input. */
   send(): void;
-  /** Stops the running turn. */
   stop(): void;
   saveImage(file: File): Promise<ChatImage>;
   savePaste(text: string): Promise<ChatPaste>;
-  /** Where the chat shows a stored image from. */
   imageUrl(image: ChatImage): string;
   /** The image or paste was taken off the message before it was sent. */
   discardStored(attachment: StoredAttachment): void;
 }
 
-/** The chat's input box: the text field, its skill and file menus, the model and effort pickers, and Send. */
 export class Composer {
-  /** What the next turn carries from the open document. */
   readonly document: OpenDocument;
   readonly meter: ReturnType<typeof ContextMeter>;
   private readonly el: HTMLElement;
@@ -105,7 +100,6 @@ export class Composer {
         if (!this.storing) host.send();
       }
     });
-    // Pasted text wins over an image beside it, as when copying from a web page.
     owner.registerDomEvent(this.inputEl, 'paste', (event) => {
       const text = event.clipboardData?.getData('text/plain') ?? '';
       if (text.length > PASTE_FILE_MIN_CHARS) {
@@ -144,7 +138,6 @@ export class Composer {
     this.setStreaming(false);
   }
 
-  /** What the student typed, without the spaces around it. */
   get message(): string {
     return this.inputEl.value.trim();
   }
@@ -154,7 +147,6 @@ export class Composer {
     this.refresh();
   }
 
-  /** Whether the message carries an image or a file as a chip, which is enough to send without text. */
   get hasAttachments(): boolean {
     return this.attachments.some((attachment) => !isMention(attachment));
   }
@@ -172,7 +164,6 @@ export class Composer {
     return taken;
   }
 
-  /** Takes everything off the input and has the stored files deleted, for a chat the input is leaving. */
   private discardAttachments(): void {
     for (const attachment of this.take('dropped')) if (isStored(attachment)) this.host.discardStored(attachment);
   }
@@ -188,18 +179,15 @@ export class Composer {
     this.refresh();
   }
 
-  /** During a turn the button sends what is typed, else it stops the turn; Send needs text. */
   setStreaming(streaming: boolean): void {
     this.streaming = streaming;
     this.updateSend();
   }
 
-  /** The button stops the turn: one runs and there is nothing to send. */
   private get stops(): boolean {
     return this.streaming && !this.inputEl.value.trim() && !this.hasAttachments;
   }
 
-  /** Fits the input to its text, redraws the mirror behind it, and enables Send to match. */
   refresh(): void {
     this.inputEl.style.removeProperty('height');
     this.inputEl.style.height = `${Math.min(this.inputEl.scrollHeight, MAX_INPUT_HEIGHT)}px`;
@@ -255,7 +243,6 @@ export class Composer {
     this.renderChips();
   }
 
-  /** Stores a paste that is too long for the input and attaches it; if that fails the text goes into the input instead. */
   private async attachPaste(text: string): Promise<void> {
     const { selectionStart, selectionEnd } = this.inputEl;
     this.storing++;
@@ -272,7 +259,6 @@ export class Composer {
     }
   }
 
-  /** Adds an attachment unless the message has it already. */
   private add(attachment: ChatAttachment): void {
     if (this.disposed) {
       if (isStored(attachment)) this.host.discardStored(attachment);
@@ -322,7 +308,6 @@ export class Composer {
     return true;
   }
 
-  /** Lists the CLI's skills while a skill name is typed at the cursor. */
   private async updateSkillMenu(): Promise<void> {
     const agent: AgentId = this.chat.agent;
     const syntax = this.chat.skillSyntax;
@@ -330,10 +315,8 @@ export class Composer {
       this.closeSkillMenu();
       return;
     }
-    // Read fresh on each open: skills and commands change while the session runs.
     this.skillsRead ??= this.chat.skills();
     const skills = await this.skillsRead;
-    // The input may have changed while the list loaded.
     const trigger = skillTrigger(this.inputEl.value, this.inputEl.selectionStart, syntax);
     if (!trigger || this.chat.agent !== agent) {
       this.closeSkillMenu();
@@ -362,7 +345,6 @@ export class Composer {
     this.mentionMenu.show(this.host.mentions(trigger.query), trigger.query, '@');
   }
 
-  /** The `@name` at the cursor, through the end of the word, so the whole name is colored while it is edited. */
   private typingMention(): { start: number; end: number } | undefined {
     const { value, selectionStart } = this.inputEl;
     const trigger = mentionTrigger(value, selectionStart);
@@ -370,7 +352,6 @@ export class Composer {
     return { start: trigger.start, end: selectionStart + /^[^\s@]*/.exec(value.slice(selectionStart))![0].length };
   }
 
-  /** Replaces the `@name` being typed with the file's token, which the mirror then draws as a pill. */
   private pickMention(file: MentionFile): void {
     const cursor = this.inputEl.selectionStart;
     const trigger = mentionTrigger(this.inputEl.value, cursor);
@@ -379,7 +360,6 @@ export class Composer {
     let token = mentions.find(({ path }) => path === file.fullPath)?.token;
     if (token === undefined) {
       token = mentionToken(file.name, new Set(mentions.map((mention) => mention.token)));
-      // A file already dropped on the message is named by its token from now on.
       this.attachments = this.attachments.filter((attachment) => attachment.kind !== 'file' || attachment.path !== file.fullPath);
       this.attachments.push({ kind: 'file', path: file.fullPath, name: file.name, token });
       this.renderChips();

@@ -1,4 +1,3 @@
-/** Fence languages that become segments of their own, by the kind each becomes. */
 const KINDS = { figure: 'figure', mermaid: 'mermaid' } as const;
 type OwnKind = (typeof KINDS)[keyof typeof KINDS];
 
@@ -50,7 +49,6 @@ export function replaceFigures(text: string, fixes: ReadonlyMap<number, string>,
 
 interface Scanned {
   segment: ReplySegment;
-  /** The segment's lines, fences included: `start` inclusive, `end` exclusive. */
   start: number;
   end: number;
 }

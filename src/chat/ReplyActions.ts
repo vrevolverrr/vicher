@@ -2,15 +2,12 @@ import { z } from 'zod/v4';
 
 import { FENCE, isClosingFence } from '@/chat/splitReply';
 
-/** Names the chat; written once, on the last line of a conversation's first reply. */
 const Title = z.object({ text: z.string().trim().min(1).max(80) });
 
-/** Marks text in a note and scrolls it into view, with a short comment beside it; a run of them walks the student through the note. */
 const Highlight = z.object({
   quote: z.string().trim().min(4).max(400),
   // Too long a comment is cut, not refused: the student still sees where the agent pointed.
   comment: z.string().trim().transform((text) => text.slice(0, 160) || undefined).optional(),
-  // A note elsewhere in the vault; left out, the note the turn was sent with. A bad one fails the call, not the default note.
   path: z.string().trim().min(1).max(300).optional(),
   // A bad line number costs only the tie-break, not the highlight.
   line: z.number().int().positive().optional().catch(undefined),
@@ -70,7 +67,6 @@ export function parseCall(source: string): { name: string; args: (string | numbe
   return source[at] === ')' && at === source.length - 1 ? { name: start[1], args } : null;
 }
 
-/** A piece of a reply in the order it was written: prose to show, or an action whose line ended. */
 export type ShownPart = { text: string } | { action: ReplyAction };
 
 /**
@@ -82,7 +78,6 @@ export class ReplyActions {
   private line = '';
   private fence: string | null = null;
 
-  /** What to show for this chunk, with each action in its place among the prose. */
   push(chunk: string): ShownPart[] {
     const parts: ShownPart[] = [];
     let text = '';

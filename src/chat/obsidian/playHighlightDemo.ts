@@ -57,8 +57,6 @@ ${filler('speed', 8)}
 
 const SLOPE_LINE = NOTES[FIRST].split('\n').findIndex((line) => line.startsWith('The slope here')) + 1;
 
-// The reply an agent would write: prose with stops between it, a quote with marks it does not show, a line number for
-// a repeated phrase, a second note, a quote that is not there, and text far below the first screen.
 const REPLY = `Let me walk you through it.
 
 Sunlight meets air, and what scatters depends on the wavelength:
@@ -84,15 +82,10 @@ Finally, waves in the other note explain why light bends:
 That is the whole tour. Click any stop above to see it again.
 `;
 
-/** The chat a demo plays its scripted reply in. */
 export interface DemoChat {
   playTurn(message: string, session: AgentSession, notePath: string): Promise<void>;
 }
 
-/**
- * A session that answers each message with `script`, as an agent would: it takes the message in, the script emits the
- * reply, and the turn ends, as interrupted once `signal` aborts.
- */
 export function demoSession(script: (emit: (event: AgentEvent) => void, signal: AbortSignal) => Promise<void>): AgentSession {
   const listeners = new Set<(event: AgentEvent) => void>();
   const emit = (event: AgentEvent): void => listeners.forEach((listener) => listener(event));
@@ -120,7 +113,6 @@ export function demoSession(script: (emit: (event: AgentEvent) => void, signal: 
   };
 }
 
-/** A session that writes `reply` as an agent would, in small pieces, so the demo needs no model. */
 export function scriptedSession(reply: string): AgentSession {
   return demoSession(async (emit, signal) => {
     for (let at = 0; at < reply.length && !signal.aborted; at += CHUNK) {
@@ -130,10 +122,6 @@ export function scriptedSession(reply: string): AgentSession {
   });
 }
 
-/**
- * Writes two sample notes, opens one, and plays a scripted reply in a new chat through the path an agent's reply
- * takes, so the cursor, the cards and the walkthrough in the chat can be tried without a model.
- */
 export async function playHighlightDemo(app: App, openChat: () => Promise<DemoChat | null>): Promise<void> {
   const files: TFile[] = [];
   for (const [path, content] of Object.entries(NOTES)) {

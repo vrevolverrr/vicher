@@ -178,7 +178,6 @@ export default function () {
   )} />;
 }`;
 
-/** What an agent would write, in two turns: a reply draws at most four figures. */
 export const VISUALS_DEMO_TURNS: readonly { message: string; reply: string }[] = [
   {
     message: 'Show me a plot, a quiz and a graph.',
@@ -209,7 +208,6 @@ export const VISUALS_DEMO_TURNS: readonly { message: string; reply: string }[] =
   },
 ];
 
-/** Plays scripted turns in a new chat, so figures can be tried in the vault without a model. */
 export async function playScriptedTurns(app: App, openChat: () => Promise<DemoChat | null>, notice: string, turns: readonly { message: string; reply: string }[]): Promise<void> {
   const chat = await openChat();
   if (!chat) return;

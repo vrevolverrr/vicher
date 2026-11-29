@@ -4,10 +4,6 @@ import type { NoteQuote } from '@/context/NoteContext';
 import { findQuote } from '@/tour/locateQuote';
 import { leafOfFile } from '@/shared/obsidian/leafOfFile';
 
-/**
- * Opens the document a quote came from and brings the quoted text into view. The document may have changed since the
- * message was sent, so the text is searched for first, the saved line is the fallback, and the student is told which.
- */
 export async function openQuote(app: App, quote: NoteQuote): Promise<void> {
   const file = app.vault.getFileByPath(quote.path);
   if (!file) {

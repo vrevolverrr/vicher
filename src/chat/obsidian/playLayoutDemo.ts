@@ -79,7 +79,6 @@ export default function () {
   )} />;
 }`;
 
-/** One figure per layout the figure view can take, so each can be checked at several pane widths. */
 export const LAYOUT_DEMO_TURNS: readonly { message: string; reply: string }[] = [
   {
     message: 'Show me how narrow figures lay out.',
@@ -106,7 +105,6 @@ export const LAYOUT_DEMO_TURNS: readonly { message: string; reply: string }[] = 
   },
 ];
 
-/** One figure per layout, so each can be checked while the pane is resized. */
 export function playLayoutDemo(app: App, openChat: () => Promise<DemoChat | null>): Promise<void> {
   return playScriptedTurns(app, openChat, 'Figure layout demo: resize the pane and step through each figure.', LAYOUT_DEMO_TURNS);
 }

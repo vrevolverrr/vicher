@@ -29,41 +29,30 @@ import { messageOf } from '@/shared/messageOf';
 import { copyRefused } from '@/shared/obsidian/copyRefused';
 
 const PIN_MS = 1500;
-// The quote clamps to a few lines, so a long selection needs no more text in the page than this.
 const QUOTE_PREVIEW_LENGTH = 400;
 const MENTION_LIMIT = 8;
 
 export interface ChatHost {
   readonly files: VaultFileIndex;
   readonly images: VaultAttachments;
-  /** Walks the student through the agent's highlights; a new message ends the walk and takes its marks away. */
   readonly tour: HighlightTour;
   active(): boolean;
   changed(): void;
 }
 
-/** One chat in one tab. Its id is the tab's state, so Obsidian restores each tab to its own chat. */
 export class ChatPane extends Component {
   private messagesEl!: HTMLElement;
   private composer!: Composer;
   private approvals!: ReturnType<typeof Approvals>;
   private tasks!: ReturnType<typeof TaskRow>;
-  /** Bubbles of messages sent and not yet taken in, by message id. Only one that waits behind other work says "Queued". */
   private readonly queued = new Map<string, { turnEl: HTMLElement; labelEl?: HTMLElement; message: string }>();
-  /**
-   * A working line at the end of the chat while the agent has work and no reply is open, such as between a send and
-   * the agent taking the message in, which Claude reports only as it starts writing.
-   */
   private waiting: { el: HTMLElement; group: ReturnType<typeof ToolGroup> } | null = null;
-  /** The element of the message the agent took in last; its replies go in it. */
   private turnEl: HTMLElement | null = null;
-  /** The reply being written. */
   private reply: { el: HTMLElement; view: ReturnType<typeof ReplyView> } | null = null;
   /** The reply that ended and is not settled yet: a figure repair may still change it. */
   private ending: ReturnType<typeof ReplyView> | null = null;
   private detach: (() => void) | null = null;
   private markdown!: MarkdownContentRenderer;
-  /** What replies draw through: Markdown, plus Mermaid diagrams where a reply asks for them. */
   private replyMarkdown!: MarkdownTarget;
   private closed = false;
   private closing: Promise<void> | null = null;
@@ -71,7 +60,6 @@ export class ChatPane extends Component {
   unread = false;
   private unpin: (() => void) | null = null;
   private sourcePath = '';
-  /** The walkthroughs in the pane, told which stop is on screen; emptied when the pane's turns are. */
   private readonly walkers = new Set<(event: TourEvent) => void>();
   private readonly replies = new Map<HTMLElement, ReturnType<typeof ReplyView>>();
   private stopTour: (() => void) | null = null;
@@ -170,10 +158,6 @@ export class ChatPane extends Component {
     this.composer.focus();
   }
 
-  /**
-   * Keeps the transcript at its end while a restored chat finishes drawing (Markdown and diagrams grow it after the
-   * replay), until the student scrolls or a moment passes.
-   */
   private pinToEnd(): void {
     this.unpin?.();
     const observer = new (this.messagesEl.ownerDocument.defaultView!.ResizeObserver)(() => (this.messagesEl.scrollTop = this.messagesEl.scrollHeight));
@@ -234,7 +218,6 @@ export class ChatPane extends Component {
     this.run({ message, attachments: this.composer.take(), ...this.composer.document.read() });
   }
 
-  /** Sends one message; the chat draws it through the view as the agent takes it in and answers. */
   private run(context: ChatContext): void {
     const { document } = this.composer;
     this.sourcePath = document.path;
@@ -243,7 +226,6 @@ export class ChatPane extends Component {
     this.chat.send(context).catch(() => undefined);
   }
 
-  /** What the chat draws on: bubbles, the reply being written, the tour, the context meter, the task row. */
   private chatView(): ChatView {
     const reply = (): ReturnType<typeof ReplyView> => {
       if (!this.reply) this.openReply();
@@ -326,21 +308,18 @@ export class ChatPane extends Component {
     return [...this.queued.values()].map(({ turnEl }) => turnEl).find((el) => el.isConnected);
   }
 
-  /** Starts a reply below the message it follows, above any message still queued. */
   private openReply(): HTMLElement {
     let turnEl = this.turnEl;
     if (!turnEl) {
       turnEl = this.turnEl = this.messagesEl.createDiv({ cls: 'vicher-turn' });
       this.messagesEl.insertBefore(turnEl, this.firstQueued() ?? null);
     }
-    // The reply's own working line takes over from the one at the end of the chat in place, without easing in again.
     const { replyEl, reply } = this.addReply(turnEl, true, this.waiting !== null);
     this.reply = { el: replyEl, view: reply };
     this.syncWaiting();
     return replyEl;
   }
 
-  /** Shows the working line at the end of the chat while the agent has work and no reply is open or settling. */
   private syncWaiting(): void {
     const show = this.chat.running && !this.reply && !this.ending;
     if (show && !this.waiting) {
@@ -355,10 +334,6 @@ export class ChatPane extends Component {
     if (this.waiting) this.messagesEl.appendChild(this.waiting.el);
   }
 
-  /**
-   * Plays `session` as if the student had sent `message` with `notePath` open, and saves it. A way to show what a
-   * reply looks like without an agent.
-   */
   async playTurn(message: string, session: AgentSession, notePath: string): Promise<void> {
     if (this.closed) return;
     this.sourcePath = notePath;
@@ -366,7 +341,6 @@ export class ChatPane extends Component {
     await this.chat.play({ message, attachments: [], note: { path: notePath } }, session).catch(() => undefined);
   }
 
-  /** Deletes the file of an image taken off a message, unless an earlier message of the chat shows it too. */
   private discardStored(stored: StoredAttachment): void {
     if (usesStoredFile(this.chat.turns, stored.path)) return;
     void this.host.images.remove(stored.path).catch((error: unknown) => {
@@ -374,7 +348,6 @@ export class ChatPane extends Component {
     });
   }
 
-  /** Draws a message as its own turn at the end of the chat. */
   private drawUser(message: string, quote?: NoteQuote, attachments: readonly ChatAttachment[] = []): HTMLElement {
     const turnEl = this.messagesEl.createDiv({ cls: 'vicher-turn' });
     const chipped = attachments.filter((attachment) => !isMention(attachment));
@@ -399,13 +372,11 @@ export class ChatPane extends Component {
     if (message) {
       const bubble = turnEl.createDiv({ cls: 'vicher-user-message' });
       appendMessageText(bubble, message, { skill: this.chat.skillSyntax, mentions: mentionPaths(attachments), math: (source) => renderMath(source, false) });
-      // Lets Obsidian finish the maths styles.
       if (bubble.querySelector('.math, mjx-container')) finishRenderMath().catch(() => undefined);
     }
     return turnEl;
   }
 
-  /** Draws a stored message. */
   private addUser(turn: UserTurn): void {
     this.turnEl = this.drawUser(turn.message, turn.quote, turn.attachments);
   }
@@ -432,7 +403,6 @@ export class ChatPane extends Component {
       .map((el) => this.replies.get(el)?.text() ?? '').filter(Boolean).join('\n\n');
   }
 
-  /** Draws a stored reply as it was drawn live. */
   private replayReply(turn: AgentTurn, index: number): void {
     if (!this.turnEl) this.turnEl = this.messagesEl.createDiv({ cls: 'vicher-turn' });
     const { replyEl, reply } = this.addReply(this.turnEl, false);
@@ -446,7 +416,6 @@ export class ChatPane extends Component {
     this.showStatus(replyEl, turn);
   }
 
-  /** The thumb pair for turn `index` of this chat: it starts at `rating` and saves each change to the chat's file. */
   private feedback(index: number, rating?: Rating): ReplyFeedback {
     return { rating, rate: (next) => void this.chat.rate(index, next) };
   }
