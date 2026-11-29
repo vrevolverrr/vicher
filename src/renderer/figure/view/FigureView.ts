@@ -440,15 +440,14 @@ export class FigureView {
     }
     if (figure.key.length) {
       const key = scroll.appendChild(div('vicher-figure-key'));
-      const entry = (marks: Marks, meaning: string, line = false): void => {
+      for (const name of figure.key) {
         const item = key.appendChild(div('vicher-figure-key-item'));
         const mark = item.appendChild(createSpan());
-        mark.className = `vicher-figure-key-mark${line ? ' is-line' : ''}`;
-        markData(mark, marks);
+        mark.className = `vicher-figure-key-mark${figure.strokes.has(name) ? ' is-line' : ''}`;
+        markData(mark, { color: drawing.colorOf(name) });
         mark.textContent = ' ';
-        drawing.markdown(item.appendChild(createSpan()), meaning);
-      };
-      for (const name of figure.key) entry({ color: drawing.colorOf(name) }, name, figure.strokes.has(name));
+        drawing.markdown(item.appendChild(createSpan()), name);
+      }
     }
     if (figure.steps.length > 1) {
       playback = mount(Playback, { target: side, props: { change: (index) => this.show(index) } });
