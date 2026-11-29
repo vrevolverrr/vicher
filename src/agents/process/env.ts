@@ -303,7 +303,6 @@ export function cliPathRequiresNode(cliPath: string): boolean {
   }
 }
 
-/** The environment of an agent CLI: inherited variables, then the student's over them. `PATH` stays the enhanced one so the CLI can find `node`. */
 export function cliEnv(enhancedPath: string, userEnv: Record<string, string>): Record<string, string> {
   const inherited = Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined);
   return { ...Object.fromEntries(inherited), ...userEnv, PATH: enhancedPath };

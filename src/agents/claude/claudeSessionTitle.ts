@@ -12,12 +12,10 @@ export async function claudeSessionTitle(sessionId: string, configDir = claudeCo
   return transcript === null ? undefined : titleIn(await readFile(transcript, 'utf8'));
 }
 
-/** Whether Claude Code still has the conversation, read from its files rather than from its error text. */
 export async function claudeSessionExists(sessionId: string, configDir = claudeConfigDir()): Promise<boolean> {
   return await transcriptPath(sessionId, configDir) !== null;
 }
 
-/** The folder the CLI reads, which the student's own environment variables may move. */
 export function claudeConfigDir(env: Record<string, string> = {}): string {
   return env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
@@ -31,7 +29,6 @@ async function transcriptPath(sessionId: string, configDir: string): Promise<str
   return null;
 }
 
-/** Later entries win, and a rename wins over the generated title. */
 function titleIn(transcript: string): string | undefined {
   let custom: string | undefined;
   let generated: string | undefined;

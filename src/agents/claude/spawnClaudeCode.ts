@@ -10,7 +10,6 @@ import {
 
 const spawn = crossSpawn as typeof nodeSpawn;
 
-/** The `exit` listeners the SDK added to `process`. */
 const sdkExitListeners = new Set<(code: number) => void>();
 /** A spawn can finish after unload, such as the model listing a quick reload interrupts. */
 let released = false;

@@ -4,13 +4,11 @@ import type { CodexModel, ModelListResult, ThreadStartResult } from './codexProt
 
 type NativeDefaults = Pick<ThreadStartResult, 'model' | 'reasoningEffort'>;
 
-/** Native defaults and catalogue cache belong to this session's connection. */
 export class CodexModelAdapter implements AgentModelAdapter {
   private catalog: Promise<CodexModel[]> | null = null;
 
   constructor(
     private readonly request: (cursor: string | null) => Promise<ModelListResult>,
-    /** A throwaway thread's model and effort: what the user's config.toml picks. */
     private readonly defaults: () => Promise<NativeDefaults>,
   ) {}
 

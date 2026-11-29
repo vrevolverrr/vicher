@@ -14,11 +14,6 @@ export function stripSurroundingQuotes(value: string): string {
 }
 
 /**
- * Normalizes a user-configured CLI path. Windows Explorer's "Copy as path" wraps the
- * path in double quotes exactly when it contains a space, so a configured path field
- * receives a quoted value far more often than a PATH segment does. Unquoting before
- * expansion mirrors `parsePathEntries`, so `"%APPDATA%\..."` still expands.
- *
  * Returns an empty string when nothing is configured; callers treat that as "unset".
  */
 export function normalizeConfiguredCLIPath(rawPath: string | undefined): string {

@@ -3,7 +3,6 @@ import { type AgentApprovalContext, type AgentPermissionAdapter, askApproval, as
 import type { AgentQuestion, PermissionPolicy } from '@/agents/types';
 import { claudeToolApproval } from './claudeToolApproval';
 
-/** Native policy and once-only approval handling for one Claude session. */
 export interface ClaudePermissionInput {
   tool: string;
   input: Record<string, unknown>;
@@ -23,7 +22,6 @@ export class ClaudePermissionAdapter implements AgentPermissionAdapter<ClaudePer
     return askApproval(turn.push, claudeToolApproval(tool, input, reason), turn.signal);
   }
 
-  /** The SDK's `canUseTool`, bound to the turn that owns each request. */
   callback(turnFor: () => AgentApprovalContext | undefined): NonNullable<Options['canUseTool']> {
     return async (toolName, input, options) => {
       const turn = turnFor();
@@ -58,7 +56,6 @@ function isQuestion(value: unknown): value is ClaudeQuestion {
     && question.options.every((option: unknown) => typeof option === 'object' && option !== null && typeof (option as { label?: unknown }).label === 'string');
 }
 
-/** `AskUserQuestion`'s questions, or undefined when the input is not the shape Claude Code documents. */
 function claudeQuestions({ questions }: Record<string, unknown>): AgentQuestion[] | undefined {
   if (!Array.isArray(questions) || !questions.length || !questions.every(isQuestion)) return undefined;
   return questions.map((question) => ({

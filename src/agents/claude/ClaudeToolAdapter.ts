@@ -5,7 +5,6 @@ import { type AgentToolAdapter, type AgentToolCall, type AgentToolResult, displa
 import type { AgentEvent, AgentTool } from '@/agents/types';
 
 const TOOL_SERVER = 'vicher';
-/** The MCP server and the tool names that may run without asking. */
 export type ClaudeTools = Pick<Options, 'mcpServers' | 'allowedTools'>;
 export type ClaudeToolFactory = (tools: AgentTool[], adapter: AgentToolAdapter<SDKMessage>) => Promise<ClaudeTools>;
 

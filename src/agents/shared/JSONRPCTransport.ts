@@ -1,5 +1,3 @@
-// Generic JSON-RPC over stdio, kept apart from Codex so another JSON-RPC provider can reuse it.
-
 import { createInterface, type Interface } from 'node:readline';
 
 const DEFAULT_TIMEOUT_MS = 30_000;

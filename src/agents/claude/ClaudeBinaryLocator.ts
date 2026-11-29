@@ -8,12 +8,10 @@ import { getEnhancedPath } from '@/agents/process/env';
 /** Where npm puts the native binary inside its package, from Claude Code 2.1.113 on. */
 const PACKAGE_BINARY = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'];
 
-/** The native `claude` executable. Before 2.1.113 the npm package ran `cli.js` through Node and has none; the supported floor is 2.1.267 (`ClaudeAgent`). */
 export function findClaudeBinaryPath(): string | null {
   const home = os.homedir();
   const isWindows = process.platform === 'win32';
   const pathEntries = parsePathEntries(getEnhancedPath());
-  // Claude's native installer uses these; prefer them over system installs.
   const nativeDirectories = [
     path.join(home, '.claude', 'local'),
     ...(isWindows ? [

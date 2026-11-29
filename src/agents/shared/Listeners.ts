@@ -1,4 +1,3 @@
-/** A set of listeners for one stream of values. A value emitted while there are none is not kept. */
 export class Listeners<T> {
   private readonly listeners = new Set<(value: T) => void>();
 

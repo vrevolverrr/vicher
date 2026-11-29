@@ -189,7 +189,6 @@ export interface AgentSession {
   interrupt(): void;
   /** Stops one background task. Resolves when the native call returns; its end arrives as `notice` and `background`. An unknown or finished id is a no-op. */
   stopTask(id: string): Promise<void>;
-  /** Resolves once the CLI has started. */
   started(): Promise<void>;
   /** The title the CLI gave this conversation, or undefined while it has none. Only a CLI that names its conversations offers it; for the others the chat asks the agent to write one. */
   title?(): Promise<string | undefined>;

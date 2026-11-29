@@ -2,7 +2,6 @@ import type { EffortLevel, Options, Query } from '@anthropic-ai/claude-agent-sdk
 import { type AgentModelAdapter, type AgentModelSelection, latestPerFamily } from '@/agents/adapters';
 import type { Effort, ModelOption } from '@/agents/types';
 
-/** Adapts an existing SDK connection to normalized model operations. */
 export class ClaudeModelAdapter implements AgentModelAdapter {
   constructor(private readonly query: Pick<Query, 'supportedModels' | 'setModel' | 'applyFlagSettings'>) {}
 

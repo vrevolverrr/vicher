@@ -2,14 +2,11 @@ import * as path from 'path';
 
 import type { AgentEvent, AgentQuestion, AgentTool, Effort, ModelOption, QuestionAnswers, ToolApprovalRequest } from '@/agents/types';
 
-// What each provider implements for models, tools and permissions, and the helpers they share to build it.
-
 export interface AgentModelSelection {
   model?: string;
   effort?: Effort;
 }
 
-/** Normalized model discovery and selection on an existing provider connection. */
 export interface AgentModelAdapter {
   listModels(): Promise<ModelOption[]>;
   setModel(model?: string, effort?: Effort): Promise<AgentModelSelection>;
@@ -23,7 +20,6 @@ interface VersionedModel {
   efforts: string[];
 }
 
-/** Keeps the newest version of each family, in the order the families first appear. A tie keeps the first. */
 export function latestPerFamily(models: VersionedModel[], defaultId: string | undefined): ModelOption[] {
   const defaultName = models.find((model) => model.id === defaultId)?.name;
   const latest = new Map<string, VersionedModel>();
@@ -54,19 +50,16 @@ export interface AgentToolResult {
   success: boolean;
 }
 
-/** Only the inbound event is native; activity and execution results share one shape. */
 export interface AgentToolAdapter<NativeEvent> {
   events(event: NativeEvent): Iterable<Extract<AgentEvent, { type: 'tool' }>>;
   run(call: AgentToolCall): Promise<AgentToolResult>;
 }
 
-/** The value the agent gave a tool's argument, or an empty string when it gave none. */
 function argumentOf(tool: AgentTool, input: unknown): string {
   const value = (input as Record<string, unknown> | null | undefined)?.[tool.argument.name];
   return typeof value === 'string' ? value : '';
 }
 
-/** The chat's one-line title for a call to one of `tools`, or undefined when `name` is not one of them. */
 export function titleOf(tools: readonly AgentTool[], name: string, input: unknown): string | undefined {
   const tool = tools.find((candidate) => candidate.name === name);
   return tool?.title(argumentOf(tool, input));
@@ -78,24 +71,20 @@ export async function runTool(tools: readonly AgentTool[], call: AgentToolCall):
   return { text: tool.run(argumentOf(tool, call.input)), success: true };
 }
 
-/** A tool's file path as the student knows it: relative to the vault, else just the file name. */
 export function displayPath(filePath: string, cwd: string): string {
   const relative = path.relative(cwd, filePath);
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : path.basename(filePath);
 }
 
-/** A shell command with the vault's own path dropped, since commands already run in the vault. */
 export function displayCommand(command: string, cwd: string): string {
   return cwd ? command.split(`${cwd}/`).join('') : command;
 }
 
-/** Puts an approval event on the turn's stream and waits for the answer, or for `signal` to end the request. */
 export interface AgentApprovalContext {
   signal: AbortSignal;
   push: (event: AgentEvent) => void;
 }
 
-/** Native requests enter; normalized approval events and once-only decisions leave. */
 export interface AgentPermissionAdapter<NativeRequest> {
   request(request: NativeRequest, turn: AgentApprovalContext): Promise<boolean>;
 }
@@ -104,7 +93,6 @@ export function askApproval(push: (event: AgentEvent) => void, request: ToolAppr
   return ask(signal, false, (answer) => push({ type: 'approval', request, signal, answer }));
 }
 
-/** Resolves with one answer list per question, or undefined when the student declines or `signal` ends the request. */
 export function askQuestions(push: (event: AgentEvent) => void, questions: readonly AgentQuestion[], signal: AbortSignal): Promise<QuestionAnswers | undefined> {
   return ask<QuestionAnswers | undefined>(signal, undefined, (answer) => push({ type: 'question', questions, signal, answer }));
 }

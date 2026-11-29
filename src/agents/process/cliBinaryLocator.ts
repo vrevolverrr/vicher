@@ -47,7 +47,6 @@ export function findBinaryInDirectories(entries: string[], binaryNames: string[]
   return null;
 }
 
-/** A configured path is used as given; a search waits for the login shell's PATH, which holds most installs. */
 export async function resolveCLI(configuredPath: string | undefined, find: () => string | null): Promise<string | null> {
   const configured = resolveConfiguredCLIPath(configuredPath);
   if (configured) return configured;

@@ -36,7 +36,6 @@ export interface CodexQuestionRequest {
   questions: { id: string; header: string; question: string; isOther: boolean; isSecret: boolean; options: { label: string; description: string }[] | null }[];
 }
 
-/** Adapted from Claudian's CodexExecutionServerRequestRouter, retaining once-only decisions. */
 export interface CodexPermissionSetup {
   thread: {
     approvalPolicy?: ThreadStartResult['approvalPolicy'];
@@ -53,7 +52,6 @@ export interface CodexPermissionInput {
 }
 
 export class CodexPermissionAdapter implements AgentPermissionAdapter<CodexPermissionInput> {
-  /** Open requests by native id, so Codex can withdraw one and a repeated id is declined. */
   private readonly pending = new Map<string, AbortController>();
 
   constructor(
@@ -98,7 +96,6 @@ export class CodexPermissionAdapter implements AgentPermissionAdapter<CodexPermi
     ), signal));
   }
 
-  /** The native reply to an approval request; one with no running turn is declined. */
   async reply(id: string | number, method: string, params: CodexApprovalRequest, turn: AgentApprovalContext | undefined): Promise<unknown> {
     const { denied, accepted } = METHODS[method];
     return turn && await this.request({ id, method, params }, turn) ? accepted(params) : denied;
@@ -115,7 +112,6 @@ export class CodexPermissionAdapter implements AgentPermissionAdapter<CodexPermi
     return { answers: answers ? Object.fromEntries(questions.map((question, index) => [question.id, { answers: [...answers[index]] }])) : {} };
   }
 
-  /** Runs `ask` under a signal that also ends when Codex withdraws the request; a repeated id gets `declined`. */
   private async withdrawable<T>(threadId: string, id: string | number, turn: AgentApprovalContext, declined: T, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const key = this.nativeKey(threadId, id);
     if (this.pending.has(key)) return declined;

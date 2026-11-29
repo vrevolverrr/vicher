@@ -92,7 +92,6 @@ async function startAppServer(cli: string, cwd: string, userEnv: Record<string, 
   }
 }
 
-/** A failed open is shown to the student as a notice, so it carries what Codex wrote to stderr, such as a broken config.toml. */
 function openError(error: unknown, proc: ManagedStdioProcess): unknown {
   const stderr = proc.getStderrSnapshot();
   return error instanceof Error && !(error instanceof ConversationNotFoundError) && stderr ? new Error(`${error.message}\n\n${stderr}`, { cause: error }) : error;
@@ -109,7 +108,6 @@ function buildEnv(cli: string, userEnv: Record<string, string>): Record<string, 
 
 interface TaskRun {
   turnId: string;
-  /** The text of the run's last agent message. */
   text: string;
 }
 
@@ -118,29 +116,22 @@ class CodexSession implements AgentSession {
   private readonly permissions: CodexPermissionAdapter;
   private readonly modelAdapter: CodexModelAdapter;
   private readonly items = new Map<string, ThreadItem>();
-  /** Finished turns; their late notifications and approvals must not bind a new turn. */
   private readonly retiredTurnIds = new Set<string>();
   /** Sent and not yet taken in, in send order, which is the order Codex takes them in. */
   private unsent: string[] = [];
-  /** Messages the running turn accepted; one still in `unsent` when that turn ends will never be taken in. */
   private readonly accepted = new Set<string>();
-  /** Sent while `turn/start` has not returned its turn id, so there is nothing to steer yet. */
   private held: AgentMessage[] = [];
   private starting = false;
   private interruptWhenStarted = false;
-  /** The parent thread's running turn. */
   private turnId: string | undefined;
-  /** A `user` or output event came since the last `done`. */
   private inTurn = false;
   private cancellation = new AbortController();
   /** Text streamed so far per agent message, so a completed message only adds what never streamed; null once a steer cut it. */
   private readonly streamed = new Map<string, string | null>();
-  /** The agent message that streamed last; a new one starts a new paragraph. */
   private lastMessageId: string | null = null;
   private error: string | null = null;
   /** The running turn of every other thread, keyed by thread id; a child's turn can start before its parent reports the child. */
   private readonly runs = new Map<string, TaskRun>();
-  /** Top-level children: thread id to `agentPath`. */
   private readonly children = new Map<string, string>();
   /** Spawn prompts by child thread id. */
   private readonly prompts = new Map<string, string>();
@@ -275,7 +266,6 @@ class CodexSession implements AgentSession {
     if (!this.ended) this.listeners.emit(event);
   }
 
-  /** Emits an event that belongs to the running CLI turn, which it starts if none runs. */
   private emitTurn(event: AgentEvent): void {
     this.inTurn = true;
     this.emit(event);
@@ -356,7 +346,6 @@ class CodexSession implements AgentSession {
     if (this.retiredTurnIds.size > RETIRED_TURN_LIMIT) this.retiredTurnIds.delete(this.retiredTurnIds.values().next().value!);
   }
 
-  /** The running parent turn that owns a server request, or undefined so the request is declined. */
   private approvalContext(request: TurnScopedParams): AgentApprovalContext | undefined {
     return this.isCurrent(request) && request.turnId !== undefined
       ? { signal: this.cancellation.signal, push: (event: AgentEvent) => this.emitTurn(event) }
@@ -512,7 +501,6 @@ function inputOf({ text, images = [] }: AgentMessage): unknown[] {
   return [...images.map(({ path }) => ({ type: 'localImage', path })), { type: 'text', text, text_elements: [] }];
 }
 
-/** A failed resume is a lost thread only if Codex cannot read the thread either; its error text is not relied on. */
 async function resumeThread(transport: JSONRPCTransport, threadId: string, settings: Record<string, unknown>): Promise<ThreadStartResult> {
   try {
     return await transport.request<ThreadStartResult>('thread/resume', { ...settings, threadId, excludeTurns: true });
@@ -523,7 +511,6 @@ async function resumeThread(transport: JSONRPCTransport, threadId: string, setti
   }
 }
 
-/** A child's name from its `agentPath`, such as "counter 1" from "/root/counter_1", for when Codex sends no task text. */
 function agentName(agentPath: string): string {
   return agentPath.split('/').filter(Boolean).at(-1)?.replace(/[_-]+/g, ' ') || agentPath;
 }

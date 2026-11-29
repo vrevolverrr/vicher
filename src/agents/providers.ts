@@ -13,7 +13,6 @@ export interface ProviderInfo {
 }
 
 // Logo paths from Claudian's `src/shared/icons.ts` (MIT); see THIRD_PARTY_NOTICES.md.
-/** Provider identity, presentation metadata and adapter construction. */
 export const PROVIDERS = {
   claude: {
     name: 'Claude Code',
@@ -44,7 +43,6 @@ export function isAgentId(value: unknown): value is AgentId {
 }
 
 export function createAgents(env: () => Record<string, string>): Record<AgentId, AgentAdapter> {
-  // Obsidian launched from the Dock has a minimal PATH. Start reading the login shell's now, so a CLI search waits less.
   void resolveLoginShellPath();
   return {
     claude: new ClaudeAgent(undefined, undefined, env),

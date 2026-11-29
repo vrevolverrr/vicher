@@ -1,4 +1,3 @@
-/** A push-based async iterable: a Claude prompt stream, or the events of one Codex turn. */
 export class AsyncQueue<T> implements AsyncIterable<T> {
   private pending: T[] = [];
   private waiting: ((result: IteratorResult<T>) => void) | null = null;

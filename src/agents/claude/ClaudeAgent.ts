@@ -25,7 +25,6 @@ const STDERR_LIMIT = 8_192;
 
 let sdkModule: Promise<typeof ClaudeSDK> | undefined;
 
-/** The SDK is loaded on first use, so opening Obsidian does not pay for it. */
 function loadClaudeAgentSDK(): Promise<typeof ClaudeSDK> {
   allowBrowserAbortSignals();
   sdkModule ??= import('@anthropic-ai/claude-agent-sdk/core');
@@ -38,7 +37,6 @@ export class ClaudeAgent implements AgentAdapter {
   /** Claude Code loads an `@"path"` itself, as a `Read` the session records. It cannot read a quoted path that holds a quote, escaped or not. */
   readonly fileMention = (path: string): string | undefined => (path.includes('"') ? undefined : `@"${path}"`);
 
-  /** `query` and `toolServer` are the SDK boundary; omit them to load the real SDK lazily. */
   constructor(
     private readonly query?: ClaudeQuery,
     private readonly toolServer: ClaudeToolFactory = async (tools, adapter) => ClaudeToolAdapter.createServer(tools, await loadClaudeAgentSDK(), adapter),
@@ -59,7 +57,6 @@ export class ClaudeAgent implements AgentAdapter {
     const query = this.query ?? (await loadClaudeAgentSDK()).query;
     const prompts = new AsyncQueue<SDKUserMessage>();
     const options = buildOptions({ systemPrompt: '', cwd: os.homedir(), cliPath }, cli, randomUUID(), this.userEnv());
-    // No setting sources, so listing models starts no MCP servers or hooks; no saved session, so it adds no chat to the CLI's history.
     const listing = query({ prompt: prompts, options: { ...options, settingSources: [], persistSession: false } });
     try {
       return await new ClaudeModelAdapter(listing).listModels();
@@ -100,12 +97,10 @@ function buildOptions(options: AgentSessionOptions, cli: string, id: string, use
     pathToClaudeCodeExecutable: cli,
     env: cliEnv(enhancedPath, userEnv),
     spawnClaudeCodeProcess: (spawn) => spawnClaudeCode(spawn),
-    // Native settings and rules remain in force; only an explicit chat choice overrides the starting mode.
     tools: { type: 'preset', preset: 'claude_code' },
     ...ClaudePermissionAdapter.settings(options.permissionPolicy),
     ...tools,
     includePartialMessages: true,
-    // The CLI saves the conversation; a resumed one keeps its id, and a new one is named up front so the chat can store it.
     ...(options.resume ? { resume: id } : { sessionId: id }),
   };
 }
@@ -121,7 +116,6 @@ class ClaudeSession implements AgentSession {
   private readonly pending = new Set<string>();
   /** Keeps pushes in send order while images are read. */
   private sending: Promise<void> = Promise.resolve();
-  /** The running CLI turn: its approvals' cancellation, and whether `interrupt` ended it. */
   private turn: { controller: AbortController; interrupted: boolean } | null = null;
   /** `interrupt` came while a message was on its way and no turn ran. The CLI may ignore it, or end that message's turn with an error. */
   private stopping = false;
@@ -249,7 +243,6 @@ class ClaudeSession implements AgentSession {
     this.emit(finish(result, turn.interrupted || stopped));
   }
 
-  /** The process ended on its own: close out the turn, the messages and the tasks it leaves behind. */
   private exit(error: string): void {
     this.exited = true;
     const turn = this.turn;
@@ -285,7 +278,6 @@ class ClaudeSession implements AgentSession {
       const { totalTokens, rawMaxTokens } = await this.query.getContextUsage({ detail: 'summary' });
       return rawMaxTokens > 0 ? { type: 'usage', used: totalTokens, window: rawMaxTokens } : null;
     } catch {
-      // The meter is optional; a failed query must not fail the turn.
       return null;
     }
   }
@@ -300,7 +292,6 @@ class ClaudeSession implements AgentSession {
 
   async skills(): Promise<SkillOption[]> {
     const commands = await this.query.supportedCommands();
-    // Claude Code's own commands and bundled skills are left out; the list is the student's own.
     return commands
       .filter((command) => !command.builtin)
       .map(({ name, description, argumentHint }) => ({ name, description, argumentHint: argumentHint || undefined }));
