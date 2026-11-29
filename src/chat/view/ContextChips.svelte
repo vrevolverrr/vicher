@@ -17,13 +17,12 @@
   let shown = $state<OpenDocumentState>({});
   let exit = $state<ChipExit>('dropped');
   let animate = $state(true);
-  // A subject that comes back while its old chip is still leaving gets a new chip, so each run has its own key.
-  let noteRun = $state(0);
-  let selectionRun = $state(0);
+  let noteChipKey = $state(0);
+  let selectionChipKey = $state(0);
   let tray: HTMLElement;
 
-  const notes = $derived(shown.note ? [{ ...shown.note, key: noteRun }] : []);
-  const selections = $derived(shown.selection ? [{ ...shown.selection, key: selectionRun }] : []);
+  const notes = $derived(shown.note ? [{ ...shown.note, key: noteChipKey }] : []);
+  const selections = $derived(shown.selection ? [{ ...shown.selection, key: selectionChipKey }] : []);
 
   /** The row the chips sit in, which the attachment chips join. It exists after the first flush. */
   export function trayEl(): HTMLElement {
@@ -31,8 +30,8 @@
   }
 
   export function set(state: OpenDocumentState, leaves: ChipExit = 'dropped', animated = true): void {
-    if (state.note && !shown.note) noteRun++;
-    if (state.selection && !shown.selection) selectionRun++;
+    if (state.note && !shown.note) noteChipKey++;
+    if (state.selection && !shown.selection) selectionChipKey++;
     shown = state;
     exit = leaves;
     animate = animated;

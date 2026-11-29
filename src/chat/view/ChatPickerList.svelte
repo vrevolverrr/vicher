@@ -39,14 +39,11 @@
 
   let chats = $state(untrack(() => initial));
   let query = $state('');
-  /** Entries with a row. A redraw after a delete keeps the rows that were showing, so the list does not jump. */
-  let drawn = $state(PAGE);
+  let renderedRowCount = $state(PAGE);
   let active = $state(0);
-  /** The chat whose delete awaits a second click. */
-  let confirming = $state<string | null>(null);
+  let confirmingDeleteId = $state<string | null>(null);
   let deleting = $state<string | null>(null);
-  /** Only a delete folds rows away; a search swaps them at once. */
-  let folding = $state(false);
+  let foldDeletedRows = $state(false);
   let input: HTMLInputElement;
   let list: HTMLElement;
 
@@ -57,7 +54,7 @@
     const groups = query.trim() ? [{ label: '', items: matches }] : groupByDay(matches, Date.now());
     return groups.flatMap(({ label, items }) => items.map((chat) => ({ chat, label })));
   });
-  const rows = $derived(entries.slice(0, drawn));
+  const rows = $derived(entries.slice(0, renderedRowCount));
   const current = $derived(Math.min(active, rows.length - 1));
   const now = Date.now();
   const items = $derived.by(() => {
@@ -75,8 +72,8 @@
 
   function reset(): void {
     active = 0;
-    drawn = PAGE;
-    confirming = null;
+    renderedRowCount = PAGE;
+    confirmingDeleteId = null;
   }
 
   function clearOrClose(): void {
@@ -87,11 +84,11 @@
   }
 
   function drawMore(): void {
-    if (drawn < entries.length) drawn += PAGE;
+    if (renderedRowCount < entries.length) renderedRowCount += PAGE;
   }
 
   function setActive(index: number): void {
-    while (index >= rows.length && drawn < entries.length) drawMore();
+    while (index >= rows.length && renderedRowCount < entries.length) drawMore();
     if (!rows.length) return;
     active = Math.min(Math.max(index, 0), rows.length - 1);
     void tick().then(() => list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' }));
@@ -101,7 +98,7 @@
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (confirming) confirming = null;
+      if (confirmingDeleteId) confirmingDeleteId = null;
       else setActive(current + (event.key === 'ArrowDown' ? 1 : -1));
     } else if (event.key === 'Enter' && rows[current]) {
       event.preventDefault();
@@ -113,12 +110,12 @@
     deleting = id;
     const removed = await host.remove(id);
     if (removed) {
-      folding = true;
+      foldDeletedRows = true;
       chats = chats.filter((chat) => chat.id !== id);
       await tick();
-      folding = false;
+      foldDeletedRows = false;
     }
-    confirming = null;
+    confirmingDeleteId = null;
     deleting = null;
   }
 </script>
@@ -166,16 +163,16 @@
   {/if}
   {#each items as item (item.key)}
     {#if 'heading' in item}
-      <div class="vicher-chat-group" out:fold|global={{ animate: folding }}>{item.heading}</div>
+      <div class="vicher-chat-group" out:fold|global={{ animate: foldDeletedRows }}>{item.heading}</div>
     {:else}
       {@const { chat } = item}
       {@const title = chat.title || 'Untitled chat'}
-      <div class={['vicher-chat-row', { 'is-active': item.index === current, 'is-confirming': confirming === chat.id }]} role="option" aria-selected={item.index === current} out:fold|global={{ animate: folding }}>
-        {#if confirming === chat.id}
+      <div class={['vicher-chat-row', { 'is-active': item.index === current, 'is-confirming': confirmingDeleteId === chat.id }]} role="option" aria-selected={item.index === current} out:fold|global={{ animate: foldDeletedRows }}>
+        {#if confirmingDeleteId === chat.id}
           <div class="vicher-chat-confirm-text">Delete “{title}”?</div>
           <div class="vicher-chat-confirm">
             <button type="button" class="mod-warning" disabled={deleting === chat.id} onclick={() => void remove(chat.id)}>Delete</button>
-            <button type="button" disabled={deleting === chat.id} onclick={() => (confirming = null)}>Cancel</button>
+            <button type="button" disabled={deleting === chat.id} onclick={() => (confirmingDeleteId = null)}>Cancel</button>
           </div>
         {:else}
           <button type="button" class="vicher-chat-open" onclick={() => host.open(chat.id)}>
@@ -186,7 +183,7 @@
             </div>
             <span class="vicher-chat-when">{formatWhen(chat.updatedAt, now)}</span>
           </button>
-          <button type="button" class="clickable-icon vicher-chat-delete" aria-label="Delete chat" onclick={() => (confirming = chat.id)} {@attach icon('trash-2')}></button>
+          <button type="button" class="clickable-icon vicher-chat-delete" aria-label="Delete chat" onclick={() => (confirmingDeleteId = chat.id)} {@attach icon('trash-2')}></button>
         {/if}
       </div>
     {/if}

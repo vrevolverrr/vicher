@@ -15,35 +15,26 @@
 
   const { agent, stop }: Props = $props();
 
-  /** How long a task that ended with no result shows its check before its row goes. */
-  const DONE_MS = 600;
-  /** How long a result stays, counted only while the pointer is off the card. */
-  const RESULT_MS = 4000;
+  const CHECK_SHOWN_MS = 600;
+  const RESULT_UNHOVERED_MS = 4000;
   const STOP_ERROR_MS = 3000;
 
+  type Phase =
+    | { kind: 'running'; stop: 'idle' | 'pending' | 'failed' }
+    | { kind: 'ended'; took: number }
+    | { kind: 'result'; status: NoticeEvent['status']; took?: number; msLeft: number; countdown?: { timer: number; from: number } };
+
   interface Line {
-    /** Its row's identity, which outlives a task id that runs again. */
     key: number;
+    taskId: string;
     description: string;
     since: number;
-    took?: number;
-    stopping: boolean;
-    stopFailed: boolean;
-    /** How long a result has left before it goes. */
-    left: number;
-    countdown?: { timer: number; from: number };
-    /** The task left. */
-    done: boolean;
-    /** The mark's icon once the task ended; the agent's logo until then. */
-    icon?: string;
-    result?: Pick<NoticeEvent, 'status'>;
-    /** Opens at once, under the row it replaces, which fades over it. */
-    instant: boolean;
-    /** How its row goes: folding away, fading over the row that takes its place, or at once. */
-    exit: 'leave' | 'replaced' | 'instant';
+    phase: Phase;
+    crossfadeIn: boolean;
+    exit: 'fold' | 'crossfade' | 'none';
   }
 
-  const lines = new SvelteMap<string, Line>();
+  const lines = new SvelteMap<number, Line>();
   const timers = new SvelteSet<number>();
   let keys = 0;
   let visible = $state(false);
@@ -51,13 +42,10 @@
   let hovered = false;
   let now = $state(Date.now());
 
-  /** Running rows above the results, each group in the order its rows came. */
-  const rows = $derived([...lines.values()].sort((a, b) => Number(!!a.result) - Number(!!b.result) || a.key - b.key));
-  /** The running slot: the first task still running, or one just ended. */
-  const top = $derived(rows.find((line) => !line.result));
-  /** Results waiting to be read, and always the running slot. */
-  const shown = $derived(new Set(rows.filter((line) => line.result || line === top)));
-  const others = $derived(rows.filter((line) => !shown.has(line)));
+  const rows = $derived([...lines.values()].sort(resultsLastInArrivalOrder));
+  const runningSlot = $derived(rows.find((line) => line.phase.kind !== 'result'));
+  const visibleWhenCollapsed = $derived(new Set(rows.filter((line) => line.phase.kind === 'result' || line === runningSlot)));
+  const others = $derived(rows.filter((line) => !visibleWhenCollapsed.has(line)));
   const open = $derived(expanded && others.length > 0);
 
   $effect.pre(() => {
@@ -67,77 +55,64 @@
   export function set(tasks: readonly BackgroundTask[]): void {
     now = Date.now();
     const live = new Set(tasks.map(({ id }) => id));
-    for (const [id, line] of lines) if (!live.has(id) && !line.done) finish(id, line);
+    for (const line of lines.values()) if (!live.has(line.taskId) && line.phase.kind === 'running') finish(line);
     for (const task of tasks) {
-      const line = lines.get(task.id);
-      if (line && !line.done) continue;
-      lines.delete(task.id);
-      // A task that runs again, as a Codex child does, keeps its last result beside the new run.
-      if (line?.result) lines.set(`${task.id}\u0000${line.since}`, line);
-      else if (line) line.exit = 'instant';
-      lines.set(task.id, make(task, now));
+      const line = latestRow(task.id);
+      if (line?.phase.kind === 'running') continue;
+      if (line?.phase.kind === 'ended') {
+        line.exit = 'none';
+        lines.delete(line.key);
+      }
+      add(task, now, { kind: 'running', stop: 'idle' });
     }
     if (tasks.length) visible = true;
   }
 
-  /**
-   * A task reported how it ended. It may come before or after `set` drops the task. The result is a new row entering
-   * at the bottom, so the rows above shift up, and the running row it ends gives its place to the next task.
-   */
   export function notice({ task, description, status }: NoticeEvent): void {
     now = Date.now();
-    const before = shown;
-    const old = lines.get(task);
-    const ran = old && !old.result ? old : undefined;
-    if (old?.result) lines.set(`${task}\u0000${old.since}`, old);
-    const line = make({ id: task, description }, ran?.since ?? now);
-    line.took = ran ? ran.took ?? seconds(ran) : undefined;
-    line.done = true;
-    line.result = { status };
-    line.icon = status === 'completed' ? 'circle-check' : status === 'failed' ? 'circle-alert' : 'circle-stop';
-    lines.delete(task);
-    lines.set(task, line);
+    const before = visibleWhenCollapsed;
+    const latest = latestRow(task);
+    const ran = latest?.phase.kind === 'result' ? undefined : latest;
+    if (ran) lines.delete(ran.key);
+    const took = ran?.phase.kind === 'ended' ? ran.phase.took : ran ? seconds(ran) : undefined;
+    const line = add({ id: task, description }, ran?.since ?? now, { kind: 'result', status, took, msLeft: RESULT_UNHOVERED_MS });
     countDown(line);
-    if (ran) replace(ran, before);
+    if (ran) crossfadeRunningSlot(ran, before);
     visible = true;
   }
 
-  function make(task: BackgroundTask, since: number): Line {
+  function add(task: BackgroundTask, since: number, phase: Phase): Line {
     keys += 1;
-    const line: Line = $state({
-      key: keys, description: task.description, since, stopping: false, stopFailed: false,
-      left: RESULT_MS, done: false, instant: false, exit: 'leave',
-    });
+    const line: Line = $state({ key: keys, taskId: task.id, description: task.description, since, phase, crossfadeIn: false, exit: 'fold' });
+    lines.set(line.key, line);
     return line;
   }
 
-  function finish(id: string, line: Line): void {
-    line.took = seconds(line);
-    line.done = true;
-    line.icon = 'circle-check';
-    later(DONE_MS, () => {
-      if (lines.get(id) !== line) return;
-      const before = shown;
-      lines.delete(id);
-      replace(line, before);
+  function latestRow(taskId: string): Line | undefined {
+    return [...lines.values()].findLast((line) => line.taskId === taskId);
+  }
+
+  function resultsLastInArrivalOrder(a: Line, b: Line): number {
+    return Number(a.phase.kind === 'result') - Number(b.phase.kind === 'result') || a.key - b.key;
+  }
+
+  function finish(line: Line): void {
+    line.phase = { kind: 'ended', took: seconds(line) };
+    later(CHECK_SHOWN_MS, () => {
+      if (!lines.has(line.key)) return;
+      const before = visibleWhenCollapsed;
+      lines.delete(line.key);
+      crossfadeRunningSlot(line, before);
       if (!lines.size) close();
     });
   }
 
-  /**
-   * A row whose task ended, already out of `lines`. Collapsed, when it held the running slot, the next running task
-   * takes its place at once while it fades over it, so nothing moves; otherwise it folds away.
-   */
-  function replace(ran: Line, before: Set<Line>): void {
-    if (!expanded && top && !before.has(top) && before.has(ran)) {
-      top.instant = true;
-      ran.exit = 'replaced';
+  /** Takes a row already out of `lines`. */
+  function crossfadeRunningSlot(ran: Line, before: Set<Line>): void {
+    if (!expanded && runningSlot && !before.has(runningSlot) && before.has(ran)) {
+      runningSlot.crossfadeIn = true;
+      ran.exit = 'crossfade';
     }
-  }
-
-  function leave(id: string): void {
-    lines.delete(id);
-    if (!lines.size) close();
   }
 
   function close(): void {
@@ -145,34 +120,39 @@
     expanded = false;
   }
 
-  function stopTask(id: string, line: Line): void {
-    if (line.stopping || line.done) return;
-    line.stopping = true;
-    stop(id).catch(() => {
-      line.stopping = false;
-      line.stopFailed = true;
-      later(STOP_ERROR_MS, () => { line.stopFailed = false; });
+  function stopTask(line: Line): void {
+    const { phase } = line;
+    if (phase.kind !== 'running' || phase.stop === 'pending' || !lines.has(line.key)) return;
+    phase.stop = 'pending';
+    stop(line.taskId).catch(() => {
+      phase.stop = 'failed';
+      later(STOP_ERROR_MS, () => {
+        if (phase.stop === 'failed') phase.stop = 'idle';
+      });
     });
   }
 
   function dismiss(line: Line): void {
-    for (const [id, other] of lines) if (other === line && line.result) leave(id);
+    if (line.phase.kind !== 'result' || !lines.delete(line.key)) return;
+    if (!lines.size) close();
   }
 
   function countDown(line: Line): void {
-    if (hovered || !line.result || line.countdown) return;
-    line.countdown = { timer: later(line.left, () => dismiss(line)), from: Date.now() };
+    const { phase } = line;
+    if (hovered || phase.kind !== 'result' || phase.countdown) return;
+    phase.countdown = { timer: later(phase.msLeft, () => dismiss(line)), from: Date.now() };
   }
 
   function hover(on: boolean): void {
     hovered = on;
     for (const line of lines.values()) {
+      const { phase } = line;
       if (!on) countDown(line);
-      else if (line.countdown) {
-        window.clearTimeout(line.countdown.timer);
-        timers.delete(line.countdown.timer);
-        line.left -= Date.now() - line.countdown.from;
-        line.countdown = undefined;
+      else if (phase.kind === 'result' && phase.countdown) {
+        window.clearTimeout(phase.countdown.timer);
+        timers.delete(phase.countdown.timer);
+        phase.msLeft -= Date.now() - phase.countdown.from;
+        phase.countdown = undefined;
       }
     }
   }
@@ -182,14 +162,21 @@
   }
 
   function timeText(line: Line): string {
-    if (!line.done) return formatElapsed(seconds(line));
-    const took = line.took === undefined ? '' : formatElapsed(line.took);
-    return line.result?.status === 'completed' ? (took ? `Done in ${took}` : 'Done') : took;
+    const { phase } = line;
+    if (phase.kind === 'running') return formatElapsed(seconds(line));
+    const took = phase.took === undefined ? '' : formatElapsed(phase.took);
+    return phase.kind === 'result' && phase.status === 'completed' ? (took ? `Done in ${took}` : 'Done') : took;
   }
 
-  function note(line: Line): string {
-    if (line.result?.status === 'stopped') return 'Stopped';
-    return line.stopFailed && !line.done ? 'Could not stop' : '';
+  function note({ phase }: Line): string {
+    if (phase.kind === 'result' && phase.status === 'stopped') return 'Stopped';
+    return phase.kind === 'running' && phase.stop === 'failed' ? 'Could not stop' : '';
+  }
+
+  function markIcon({ phase }: Line): string | undefined {
+    if (phase.kind === 'ended') return 'circle-check';
+    if (phase.kind === 'result') return phase.status === 'completed' ? 'circle-check' : phase.status === 'failed' ? 'circle-alert' : 'circle-stop';
+    return undefined;
   }
 
   function later(ms: number, run: () => void): number {
@@ -217,8 +204,8 @@
   };
 
   function slot(node: HTMLElement, line: Line, { direction }: { direction: 'in' | 'out' | 'both' }) {
-    if (node.classList.contains('is-folded') || (direction === 'out' && line.exit === 'instant')) return { duration: 0 };
-    if (direction === 'out' && line.exit === 'replaced') {
+    if (node.classList.contains('is-folded') || (direction === 'out' && line.exit === 'none')) return { duration: 0 };
+    if (direction === 'out' && line.exit === 'crossfade') {
       node.classList.add('is-replaced');
       node.style.setProperty('top', `${node.offsetTop}px`);
       return { duration: ms(160), easing: sineOut, css: (t: number) => `opacity: ${t}` };
@@ -228,11 +215,11 @@
 
   function content(node: HTMLElement, line: Line, { direction }: { direction: 'in' | 'out' | 'both' }) {
     const row = node.parentElement!;
-    if (row.classList.contains('is-folded') || (direction === 'out' && line.exit !== 'leave')) return { duration: 0 };
+    if (row.classList.contains('is-folded') || (direction === 'out' && line.exit !== 'fold')) return { duration: 0 };
     if (direction === 'out') {
       return { duration: ms(220), easing: cubicOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.94 + 0.06 * t})` };
     }
-    const rise = line.result ? 6 : -6;
+    const rise = line.phase.kind === 'result' ? 6 : -6;
     return { delay: ms(40), duration: ms(220), easing: cubicOut, css: (t: number, u: number) => `opacity: ${t}; transform: translateY(${rise * u}px)` };
   }
 
@@ -250,26 +237,29 @@
 >
     <div class="vicher-task-list">
       {#each rows as line (line.key)}
-        {@const folded = !open && !shown.has(line)}
+        {@const folded = !open && !visibleWhenCollapsed.has(line)}
+        {@const phase = line.phase}
+        {@const stopping = phase.kind === 'running' && phase.stop === 'pending'}
+        {@const markName = markIcon(line)}
         <div
           class={['vicher-task', {
             'is-folded': folded,
-            'is-top': line === top,
-            'is-result': line.result,
-            'is-instant': line.instant,
-            'is-running': !line.done,
-            'is-done': line.done,
-            'is-stopping': line.stopping && !line.done,
+            'is-top': line === runningSlot,
+            'is-result': phase.kind === 'result',
+            'is-instant': line.crossfadeIn,
+            'is-running': phase.kind === 'running',
+            'is-done': phase.kind !== 'running',
+            'is-stopping': stopping,
           }]}
-          data-status={line.result?.status}
+          data-status={phase.kind === 'result' ? phase.status : undefined}
           inert={folded}
           in:slot={line}
           out:slot={line}
-          onoutroend={() => { if (top) top.instant = false; }}
+          onoutroend={() => { if (runningSlot) runningSlot.crossfadeIn = false; }}
         >
           <div class="vicher-task-inner" in:content={line} out:content={line}>
-            {#if line.icon}
-              <span class={['vicher-task-mark', { 'is-drawing': line.icon === 'circle-check' }]} {@attach mark(line.icon)}></span>
+            {#if markName}
+              <span class={['vicher-task-mark', { 'is-drawing': markName === 'circle-check' }]} {@attach mark(markName)}></span>
             {:else}
               <span class="vicher-task-mark"><svg {@attach agentIcon(agent())}></svg></span>
             {/if}
@@ -277,24 +267,22 @@
               <div class="vicher-task-head">
                 <span class="vicher-task-description" title={line.description}>{line.description}</span>
                 <span class="vicher-task-time">
-                  {#if line.stopping && !line.done}
+                  {#if stopping}
                     <span>Stopping</span><span class="vicher-task-spinner" {@attach icon('loader-circle')}></span>
                   {:else}
                     {timeText(line)}
                   {/if}
                 </span>
                 {#if note(line)}
-                  <span class={['vicher-task-note', { 'is-pill': line.result }]}>{note(line)}</span>
+                  <span class={['vicher-task-note', { 'is-pill': phase.kind === 'result' }]}>{note(line)}</span>
                 {/if}
               </div>
             </div>
             <button
               class="vicher-icon-action clickable-icon vicher-task-stop"
               aria-label={`Stop ${line.description}`}
-              disabled={line.stopping}
-              onclick={() => {
-                for (const [id, other] of lines) if (other === line) stopTask(id, line);
-              }}
+              disabled={stopping}
+              onclick={() => stopTask(line)}
               {@attach icon('circle-stop')}
             ></button>
             <button
@@ -330,8 +318,7 @@
     margin-bottom: 38px;
     color: var(--text-muted);
     --vicher-task-duration: 280ms;
-    /* Every row keeps this much free at its end, under the card's controls, so no row moves when they change. */
-    --vicher-task-controls: 100px;
+    --vicher-task-controls-width: 100px;
     --vicher-task-line: 32px;
     --vicher-task-pad: 4px;
   }
@@ -451,7 +438,7 @@
     gap: var(--size-4-2);
     height: var(--vicher-task-line);
     min-width: 0;
-    padding-right: calc(var(--vicher-task-controls) + 20px);
+    padding-right: calc(var(--vicher-task-controls-width) + 20px);
   }
 
   .vicher-task-description {
@@ -530,7 +517,7 @@
   }
 
   :global(.vicher-task-row.is-more) .vicher-task.is-top .vicher-task-stop.clickable-icon {
-    right: calc(var(--size-4-2) + var(--vicher-task-controls));
+    right: calc(var(--size-4-2) + var(--vicher-task-controls-width));
   }
 
   :global(.vicher-task-row.is-expanded) .vicher-task.is-top .vicher-task-stop.clickable-icon {

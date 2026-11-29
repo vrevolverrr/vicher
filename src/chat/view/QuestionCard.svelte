@@ -6,26 +6,23 @@
   interface Props {
     questions: readonly AgentQuestion[];
     id: string;
-    /** Undefined when the student skips. */
     answer: (answers: QuestionAnswers | undefined) => void;
   }
 
   const { questions, id, answer }: Props = $props();
 
   let index = $state(0);
-  /** Per question: the chosen option of a single choice, the chosen ones of a multiple choice, and typed text. */
-  // One card answers one set of questions; the queue mounts a new card for the next set.
-  const single = $state(untrack(() => questions.map(() => '')));
-  const multi = $state(untrack(() => questions.map((): string[] => [])));
-  const typed = $state(untrack(() => questions.map(() => '')));
+  const chosenOption = $state(untrack(() => questions.map(() => '')));
+  const chosenOptions = $state(untrack(() => questions.map((): string[] => [])));
+  const typedAnswer = $state(untrack(() => questions.map(() => '')));
 
   const question = $derived(questions[index]);
   const last = $derived(index === questions.length - 1);
 
   function read(i: number): string[] {
     const { multiSelect, options } = questions[i];
-    const chosen = multiSelect ? options.map((option) => option.label).filter((label) => multi[i].includes(label)) : single[i] ? [single[i]] : [];
-    const text = typed[i].trim();
+    const chosen = multiSelect ? options.map((option) => option.label).filter((label) => chosenOptions[i].includes(label)) : chosenOption[i] ? [chosenOption[i]] : [];
+    const text = typedAnswer[i].trim();
     return text ? [...chosen, text] : chosen;
   }
 
@@ -42,7 +39,7 @@
 <ApprovalCard
   icon="message-circle-question"
   heading={question.question}
-  {id}
+  headingId={id}
   label={[question.header, questions.length > 1 ? `${index + 1} of ${questions.length}` : ''].filter(Boolean).join(' · ')}
   decline="Skip"
   accept={last ? 'Submit' : 'Next'}
@@ -56,10 +53,9 @@
         {#each question.options as option (option.label)}
           <label class="vicher-question-option">
             {#if question.multiSelect}
-              <input type="checkbox" value={option.label} bind:group={multi[index]} />
+              <input type="checkbox" value={option.label} bind:group={chosenOptions[index]} />
             {:else}
-              <!-- One answer only: choosing an option clears the typed text, and typing clears the option. -->
-              <input type="radio" name={`${id}-${index}`} value={option.label} bind:group={single[index]} onchange={() => (typed[index] = '')} />
+              <input type="radio" name={`${id}-${index}`} value={option.label} bind:group={chosenOption[index]} onchange={() => (typedAnswer[index] = '')} />
             {/if}
             <div class="vicher-question-option-text">
               <div>{option.label}</div>
@@ -73,8 +69,8 @@
             type={question.secret ? 'password' : 'text'}
             placeholder={question.options.length ? 'Something else' : 'Your answer'}
             aria-label={question.question}
-            bind:value={typed[index]}
-            oninput={() => { if (typed[index] && !question.multiSelect) single[index] = ''; }}
+            bind:value={typedAnswer[index]}
+            oninput={() => { if (typedAnswer[index] && !question.multiSelect) chosenOption[index] = ''; }}
           />
         {/if}
       </div>

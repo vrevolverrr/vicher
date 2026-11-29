@@ -4,8 +4,11 @@
     readonly text: string;
   }
 
-  /** The word-level edits from `before` to `after`, with a phrase replaced as one removal and one addition. */
   export function inlineDiff(before: string, after: string): readonly ApprovalDiffPart[] {
+    return mergeReplacedPhrases(wordDiff(before, after));
+  }
+
+  function wordDiff(before: string, after: string): ApprovalDiffPart[] {
     const tokenize = (text: string): string[] => text.match(/\s+|[\p{L}\p{N}\p{M}_]+|[^\s]/gu) ?? [];
     const old = tokenize(before), next = tokenize(after);
     let start = 0, oldEnd = old.length, nextEnd = next.length;
@@ -40,7 +43,10 @@
       append('added', next.slice(j, nextEnd).join(''));
     }
     append('same', old.slice(oldEnd).join(''));
-    // Shared spaces should not split one phrase replacement into alternating word highlights.
+    return parts;
+  }
+
+  function mergeReplacedPhrases(parts: readonly ApprovalDiffPart[]): ApprovalDiffPart[] {
     const grouped: ApprovalDiffPart[] = [];
     for (let at = 0; at < parts.length;) {
       const current = parts[at];

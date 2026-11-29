@@ -2,15 +2,15 @@
   import { quintOut } from 'svelte/easing';
   import { ms } from '@/shared/view/motion';
 
-  /** Each numbered button takes this width plus the gap after it; the trailing + takes the width alone. */
-  const WIDTH = 28;
+  const TAB_WIDTH = 28;
+  const NEW_TAB_WIDTH = TAB_WIDTH;
   const GAP = 4;
 
   function squeeze(_node: Element, { duration }: { duration: number }) {
     return {
       duration: ms(duration),
       easing: quintOut,
-      css: (t: number, u: number) => `overflow: hidden; width: ${t * WIDTH}px; margin-inline-end: ${t * GAP}px; opacity: ${t}; transform: scale(${1 - u * 0.15})`,
+      css: (t: number, u: number) => `overflow: hidden; width: ${t * TAB_WIDTH}px; margin-inline-end: ${t * GAP}px; opacity: ${t}; transform: scale(${1 - u * 0.15})`,
     };
   }
 </script>
@@ -38,7 +38,7 @@
   let root: HTMLElement;
 
   const visible = $derived.by(() => {
-    const capacity = width ? Math.max(1, Math.floor((width - WIDTH) / (WIDTH + GAP)) - leaving.size) : tabs.length;
+    const capacity = width ? Math.max(1, Math.floor((width - NEW_TAB_WIDTH) / (TAB_WIDTH + GAP)) - leaving.size) : tabs.length;
     const ids = tabs.slice(0, capacity).map((tab) => tab.id);
     if (selected && !ids.includes(selected)) ids[ids.length - 1] = selected;
     return ids;
@@ -49,7 +49,6 @@
   export function set(next: readonly ChatTab[], id: string | undefined): void {
     const active = root.ownerDocument.activeElement;
     const lostFocus = tabs.some((tab) => active?.id === tabId(tab.id) && !next.some((kept) => kept.id === tab.id));
-    // The tabs already open when the view opens appear at once.
     animate = selected !== undefined;
     tabs = next;
     selected = id;

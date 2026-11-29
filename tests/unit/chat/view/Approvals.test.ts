@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from 'svelte';
 
 import type { AgentQuestion, QuestionAnswers, ToolApprovalRequest } from '@/agents/types';
 import Approvals from '@/chat/view/Approvals.svelte';
+import { installFakeAnimate } from '../../../fakeAnimate';
 
 vi.mock('obsidian', () => ({ setIcon: vi.fn() }));
 
@@ -226,4 +227,28 @@ describe('questions', () => {
     host.querySelector<HTMLButtonElement>('.vicher-approval-deny')!.click();
     expect(await answered).toBeUndefined();
   });
+});
+
+it('ignores a second click on the last request while the card fades out', async () => {
+  vi.useFakeTimers();
+  const removeAnimate = installFakeAnimate();
+  try {
+    const host = document.body.createDiv();
+    const card = open(host);
+    const answer = card.ask(request(), new AbortController().signal);
+    const allow = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Allow once')!;
+    allow.click();
+    flushSync();
+    expect(allow.isConnected).toBe(true);
+
+    allow.click();
+    flushSync();
+
+    expect(await answer).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(host.querySelector('.vicher-approval-card')).toBeNull();
+  } finally {
+    removeAnimate();
+    vi.useRealTimers();
+  }
 });

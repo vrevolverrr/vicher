@@ -36,21 +36,15 @@
   import { formatElapsed } from '@/chat/view/formatElapsed';
   import { icon } from '@/shared/view/icon';
 
-  /**
-   * A run of tool calls with no text between them: one summary line that expands to a row per call. With no calls it
-   * is a working line. It is active while a call runs; the owner sets `holding` to keep it active after every call
-   * has ended, when the next may follow at once, and `finished` when the turn is over.
-   */
   interface Props {
     rows: readonly ToolPart[];
-    holding?: boolean;
-    finished?: boolean;
+    phase?: 'live' | 'holding' | 'finished';
     /** Eases in once, not again when its tab is shown. */
     entering?: boolean;
     startedAt: number;
   }
 
-  const { rows, holding = false, finished = false, entering: enter = false, startedAt }: Props = $props();
+  const { rows, phase = 'live', entering: enter = false, startedAt }: Props = $props();
 
   let entering = $state(untrack(() => enter));
   let open = $state(false);
@@ -60,7 +54,7 @@
 
   const empty = $derived(rows.length === 0);
   const running = $derived(rows.filter((row) => row.status === 'running'));
-  const active = $derived(!finished && (empty || running.length > 0 || holding));
+  const active = $derived(phase !== 'finished' && (empty || running.length > 0 || phase === 'holding'));
   const seconds = $derived(Math.floor(((settledAt ?? now) - startedAt) / 1000));
   const elapsed = $derived(seconds < 1 || (empty && !active) ? '' : formatElapsed(seconds));
 

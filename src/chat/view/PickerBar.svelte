@@ -1,8 +1,7 @@
 <script module lang="ts">
   import type { Effort, ModelOption, PermissionPolicy } from '@/agents/types';
 
-  /** The effort if the model takes it, else the model's own default. */
-  function keptEffort(effort: Effort | undefined, model: ModelOption | undefined): Effort | undefined {
+  function supportedEffortOrDefault(effort: Effort | undefined, model: ModelOption | undefined): Effort | undefined {
     return effort && model?.efforts.includes(effort) ? effort : undefined;
   }
 
@@ -54,7 +53,7 @@
     open: opened === name,
     toggle: () => (opened = opened === name ? undefined : name),
     close,
-    container,
+    offsetParent: container,
   });
 
   const current = (models: ModelOption[]): ModelOption | undefined =>
@@ -95,10 +94,10 @@
         {@const choice = host.choice(agent)}
         {@const auto = models.find((model) => model.isDefault)}
         {@const here = agent === shown.agent}
-        {@render option('Auto', auto?.name, here && !choice.model, () => host.choose(agent, { effort: keptEffort(choice.effort, auto) }))}
+        {@render option('Auto', auto?.name, here && !choice.model, () => host.choose(agent, { effort: supportedEffortOrDefault(choice.effort, auto) }))}
         {#each models as model (model.id)}
           {@render option(model.name, undefined, here && model.id === choice.model,
-            () => host.choose(agent, { model: model.id, name: model.name, effort: keptEffort(choice.effort, model) }))}
+            () => host.choose(agent, { model: model.id, name: model.name, effort: supportedEffortOrDefault(choice.effort, model) }))}
         {/each}
       {/await}
     </div>

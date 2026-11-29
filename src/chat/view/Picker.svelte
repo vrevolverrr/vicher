@@ -8,13 +8,12 @@
     open: boolean;
     toggle: () => void;
     close: () => void;
-    /** The positioned composer the menu is placed against. */
-    container: HTMLElement;
+    offsetParent: HTMLElement;
     label: Snippet;
     children: Snippet;
   }
 
-  const { open, toggle, close, container, label, children, class: cls, ...rest }: Props = $props();
+  const { open, toggle, close, offsetParent, label, children, class: cls, ...rest }: Props = $props();
 
   const id = $props.id();
   const GAP = 6;
@@ -23,7 +22,7 @@
   const place = (menu: HTMLElement): void => {
     if (!anchor) return;
     menu.style.left = `${anchor.offsetLeft}px`;
-    menu.style.bottom = `${container.clientHeight - anchor.offsetTop + GAP}px`;
+    menu.style.bottom = `${offsetParent.clientHeight - anchor.offsetTop + GAP}px`;
   };
 </script>
 

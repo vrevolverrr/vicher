@@ -6,8 +6,7 @@
   interface Props {
     icon: string;
     heading: string;
-    /** The heading's id, which names the card. */
-    id: string;
+    headingId: string;
     label?: string;
     reason?: string;
     body?: Snippet;
@@ -19,7 +18,7 @@
     onAccept: () => void;
   }
 
-  const { icon, heading, id, label, reason, body, request, decline, accept, canAccept = true, onDecline, onAccept }: Props = $props();
+  const { icon, heading, headingId, label, reason, body, request, decline, accept, canAccept = true, onDecline, onAccept }: Props = $props();
 
   const FIELDS = {
     command: ['Command', 'terminal'], file: ['File', 'file-text'], path: ['Path', 'file-text'],
@@ -41,7 +40,7 @@
       <span class="vicher-approval-icon" aria-hidden="true" {@attach draw(icon)}></span>
       <div class="vicher-approval-heading">
         {#if label}<div class="vicher-approval-label">{label}</div>{/if}
-        <div class="vicher-approval-title" {id}>{heading}</div>
+        <div class="vicher-approval-title" id={headingId}>{heading}</div>
       </div>
     </div>
     {#if reason}<div class="vicher-approval-reason">{reason}</div>{/if}

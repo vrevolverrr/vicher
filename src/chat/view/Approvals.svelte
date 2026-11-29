@@ -56,15 +56,16 @@
 </script>
 
 <Card open={!!current} class="vicher-approval-card" role="region" aria-live="polite" aria-labelledby={current?.id}>
-  <!-- Keyed by the request, so a button left from one request can never answer the next. -->
-  {#each current ? [current] : [] as entry (entry)}
+  {#key current}{#if current}
+    <!-- Its buttons still show while the card fades out, when `current` has already moved on. -->
+    {@const entry = current}
     {#if 'questions' in entry}
       <QuestionCard questions={entry.questions} id={entry.id} answer={entry.answer} />
     {:else}
       <ApprovalCard
         icon="shield-question"
         heading={`Allow ${entry.request.description}?`}
-        id={entry.id}
+        headingId={entry.id}
         reason={entry.request.decisionReason}
         request={entry.request}
         decline="Deny"
@@ -77,7 +78,7 @@
         {/snippet}
       </ApprovalCard>
     {/if}
-  {/each}
+  {/if}{/key}
 </Card>
 
 <style>

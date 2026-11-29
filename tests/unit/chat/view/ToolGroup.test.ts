@@ -11,7 +11,7 @@ const call = (id: string, name: string, status: ToolPart['status'], title: strin
 let host: HTMLElement;
 let group: ReturnType<typeof ToolGroup>;
 
-function setup(props: Partial<{ rows: ToolPart[]; finished: boolean; entering: boolean }> = {}) {
+function setup(props: Partial<{ rows: ToolPart[]; phase: 'live' | 'holding' | 'finished'; entering: boolean }> = {}) {
   host = document.createElement('div');
   group = mount(ToolGroup, { target: host, props: { rows: [], startedAt: Date.now(), ...props } });
   flushSync();
@@ -21,7 +21,7 @@ function setup(props: Partial<{ rows: ToolPart[]; finished: boolean; entering: b
 afterEach(() => void unmount(group));
 
 it('keeps the calls out of reach until the summary line opens them', () => {
-  const tools = setup({ rows: [call('a', 'Read', 'done', 'Read notes.md')], finished: true });
+  const tools = setup({ rows: [call('a', 'Read', 'done', 'Read notes.md')], phase: 'finished' });
   const list = tools.querySelector<HTMLElement>('.vicher-tools-list')!;
 
   expect(list.inert).toBe(true);
@@ -35,7 +35,7 @@ it('keeps the calls out of reach until the summary line opens them', () => {
 it('counts every call by name, with the plural of a name that does not end in s, h or x', () => {
   const tools = setup({
     rows: [call('1', 'Bash', 'done', 'a'), call('2', 'Bash', 'done', 'b'), call('3', 'Read', 'done', 'c'), call('4', 'Read', 'failed', 'd')],
-    finished: true,
+    phase: 'finished',
   });
 
   expect(tools.querySelector('.vicher-tools-summary')!.textContent).toBe('Used 2 Bash and 2 Reads (1 failed)');

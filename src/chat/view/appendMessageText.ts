@@ -17,7 +17,6 @@ interface Span {
   end: number;
   cls?: string;
   title?: string;
-  /** Set for maths: the span is drawn by `math`, not as a styled span. */
   source?: string;
 }
 

@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  /** How long a run of calls that just ended stays active before a working line takes over. */
-  const NEXT_CALL_MS = 600;
+  const HOLD_FOR_NEXT_CALL_MS = 600;
+  const NOTICEABLE_PAUSE_MS = 1000;
 
   const RATINGS = [
     ['up', 'thumbs-up', 'Good response'],
@@ -37,8 +37,8 @@
 
   const { markdown, walkthrough, ask, copyRefused, live = false, handover = false }: Props = $props();
 
-  type ToolsBlock = { id: number; kind: 'tools'; startedAt: number; rows: ToolPart[]; holding: boolean; finished: boolean; entering: boolean };
-  type TextBlockEntry = { id: number; kind: 'text'; first: number; view?: TextBlock };
+  type ToolsBlock = { id: number; kind: 'tools'; startedAt: number; rows: ToolPart[]; phase: 'live' | 'holding' | 'finished'; entering: boolean };
+  type TextBlockEntry = { id: number; kind: 'text'; firstFigureOrdinal: number; view?: TextBlock };
   type WalkBlock = { id: number; kind: 'walk'; start: number; count: number };
   type Block = ToolsBlock | TextBlockEntry | WalkBlock;
 
@@ -48,12 +48,10 @@
   let total = $state(0);
   const figures = untrack(() => new ReplyFigures(live, ask));
   let ids = 0;
-  /** The run of calls that just ended, held active for a moment in case the next call follows. */
-  let held: { block: ToolsBlock; timer: number } | null = null;
+  let heldToolRun: { block: ToolsBlock; timer: number } | null = null;
   type Footer = { at?: number; feedback?: ReplyFeedback; copy: () => string };
   let footer = $state<Footer | null>(null);
-  /** The footer `finish` was given, shown by `settle`. */
-  let ended: Footer | null = null;
+  let pendingFooter: Footer | null = null;
   let rating = $state<Rating | undefined>();
 
   untrack(() => follow(live && !handover));
@@ -61,15 +59,14 @@
   $effect(() => release);
 
   function follow(entering = live): ToolsBlock {
-    blocks.push({ id: ++ids, kind: 'tools', startedAt: Date.now(), rows: [], holding: false, finished: false, entering });
+    blocks.push({ id: ++ids, kind: 'tools', startedAt: Date.now(), rows: [], phase: 'live', entering });
     return blocks.at(-1) as ToolsBlock;
   }
 
-  /** Adds a text block whose element hands its view to `view` when it mounts, which `flushSync` makes happen now. */
-  function addTextBlock(first: number): TextBlockEntry {
-    blocks.push({ id: ++ids, kind: 'text', first });
+  function addTextBlock(firstFigureOrdinal: number): TextBlock {
+    blocks.push({ id: ++ids, kind: 'text', firstFigureOrdinal });
     flushSync();
-    return blocks.at(-1) as TextBlockEntry;
+    return (blocks.at(-1) as TextBlockEntry).view!;
   }
 
   function discard(block: Block): void {
@@ -77,30 +74,42 @@
   }
 
   function release(): void {
-    if (!held) return;
-    window.clearTimeout(held.timer);
-    held.block.holding = false;
-    held = null;
+    if (!heldToolRun) return;
+    window.clearTimeout(heldToolRun.timer);
+    if (heldToolRun.block.phase === 'holding') heldToolRun.block.phase = 'live';
+    heldToolRun = null;
+  }
+
+  function holdRunForNextCall(block: ToolsBlock): void {
+    if (block.phase === 'live') block.phase = 'holding';
+    const timer = window.setTimeout(() => {
+      release();
+      follow();
+    }, HOLD_FOR_NEXT_CALL_MS);
+    heldToolRun = { block, timer };
+  }
+
+  function keepsThoughtLine(workingLine: ToolsBlock): boolean {
+    return Date.now() - workingLine.startedAt >= NOTICEABLE_PAUSE_MS && blocks.at(-2)?.kind !== 'tools';
   }
 
   const isWorkingLine = (block: Block | undefined): block is ToolsBlock => block?.kind === 'tools' && block.rows.length === 0;
 
   export function appendText(delta: string): void {
-    if (delta.trim() !== '') release();
-    let block = blocks.at(-1);
-    if (block?.kind !== 'text') {
-      // Whitespace between two tool calls must not split their group.
-      if (delta.trim() === '') return;
-      if (isWorkingLine(block)) {
-        // A pause long enough to notice stays as "Thought for 3s", unless a "Used …" line already sits above it.
-        const previous = blocks.at(-2);
-        if (Date.now() - block.startedAt >= 1000 && previous?.kind !== 'tools') block.finished = true;
-        else discard(block);
-      }
-      const first = blocks.reduce((count, previous) => count + (previous.kind === 'text' ? countFigures(previous.view!.text) : 0), 0);
-      block = addTextBlock(first);
+    const blank = delta.trim() === '';
+    if (!blank) release();
+    const block = blocks.at(-1);
+    if (block?.kind === 'text') {
+      block.view!.append(delta);
+      return;
     }
-    block.view!.append(delta);
+    if (blank) return;
+    if (isWorkingLine(block)) {
+      if (keepsThoughtLine(block)) block.phase = 'finished';
+      else discard(block);
+    }
+    const firstFigureOrdinal = blocks.reduce((count, previous) => count + (previous.kind === 'text' ? countFigures(previous.view!.text) : 0), 0);
+    addTextBlock(firstFigureOrdinal).append(delta);
   }
 
   export function highlight(step: TourStep): void {
@@ -132,17 +141,7 @@
     const at = group.rows.findIndex((row) => row.id === event.id);
     if (at < 0) group.rows.push(event);
     else group.rows[at] = event;
-    // Every call in the run has ended. Calls often follow one another at once, so the run stays active for a moment;
-    // only a real pause hands over to a working line, which would otherwise blink in and out between calls.
-    if (group === blocks.at(-1) && group.rows.every((row) => row.status !== 'running') && live) {
-      const block = group;
-      block.holding = true;
-      const timer = window.setTimeout(() => {
-        release();
-        follow();
-      }, NEXT_CALL_MS);
-      held = { block, timer };
-    }
+    if (group === blocks.at(-1) && group.rows.every((row) => row.status !== 'running') && live) holdRunForNextCall(group);
   }
 
   /**
@@ -152,7 +151,7 @@
   export function finish(at?: number, feedback?: ReplyFeedback, copy: () => string = text): void {
     endWorkingLine();
     for (const block of blocks) if (block.kind === 'text') block.view!.finish();
-    ended = { at, feedback, copy };
+    pendingFooter = { at, feedback, copy };
   }
 
   function endWorkingLine(): void {
@@ -161,29 +160,27 @@
     if (isWorkingLine(last)) discard(last);
   }
 
-  /** Waits for every figure to finish running, and returns the held failures in order. */
+  /** Waits for every figure to finish running, and returns the repairable failures in figure order. */
   export async function failures(): Promise<FigureFailure[]> {
     await Promise.all(figures.outcomes);
-    return [...figures.held].map(([ordinal, { error }]) => ({ ordinal, error })).sort((a, b) => a.ordinal - b.ordinal);
+    return [...figures.repairableFailures].map(([ordinal, { error }]) => ({ ordinal, error })).sort((a, b) => a.ordinal - b.ordinal);
   }
 
   /** Draws `fixes`, by figure number, and returns those that drew. */
   export async function repair(fixes: ReadonlyMap<number, string>): Promise<ReadonlyMap<number, string>> {
-    // A fix is the last chance: a failure now shows its error card.
-    figures.settled = true;
     const views = blocks.flatMap((block) => (block.kind === 'text' ? [block.view!] : []));
     return new Map((await Promise.all(views.map((view) => view.repair(fixes)))).flatMap((drawn) => [...drawn]));
   }
 
   export function settle(): void {
     endWorkingLine();
-    for (const block of blocks) if (block.kind === 'tools') block.finished = true;
-    figures.settled = true;
-    for (const failure of figures.held.values()) failure.showError();
-    figures.held.clear();
-    if (footer || !ended?.copy()) return;
-    rating = ended.feedback?.rating;
-    footer = ended;
+    for (const block of blocks) if (block.kind === 'tools') block.phase = 'finished';
+    figures.holdsFailures = false;
+    for (const failure of figures.repairableFailures.values()) failure.showError();
+    figures.repairableFailures.clear();
+    if (footer || !pendingFooter?.copy()) return;
+    rating = pendingFooter.feedback?.rating;
+    footer = pendingFooter;
   }
 
   export function text(): string {
@@ -191,7 +188,7 @@
   }
 
   const textBlock = (block: TextBlockEntry) => (node: HTMLElement) => {
-    const view = new TextBlock(node, markdown, figures, block.first);
+    const view = new TextBlock(node, markdown, figures, block.firstFigureOrdinal);
     block.view = view;
     return () => view.destroy();
   };
@@ -211,7 +208,7 @@
 
 {#each blocks as block (block.id)}
   {#if block.kind === 'tools'}
-    <ToolGroup rows={block.rows} holding={block.holding} finished={block.finished} entering={block.entering} startedAt={block.startedAt} />
+    <ToolGroup rows={block.rows} phase={block.phase} entering={block.entering} startedAt={block.startedAt} />
   {:else if block.kind === 'text'}
     <div class="vicher-reply-text" {@attach textBlock(block)}></div>
   {:else}

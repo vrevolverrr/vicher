@@ -213,3 +213,19 @@ it('lets a task that ends without a result go', async () => {
 
   expect(card()).toBeNull();
 });
+
+it('keeps a result beside a new run of the same task', async () => {
+  const { act, wait, names } = setup();
+  act((row) => {
+    row.set([{ id: 'a', description: 'Review' }]);
+    row.notice(done('a', 'Review', 'Fine.'));
+  });
+  act((row) => row.set([{ id: 'a', description: 'Review again' }]));
+  await wait(1000);
+  expect(names()).toEqual(['Review again', 'Review']);
+
+  act((row) => row.notice(done('a', 'Review again', 'Fine.')));
+  await wait(1000);
+
+  expect(names()).toEqual(['Review', 'Review again']);
+});

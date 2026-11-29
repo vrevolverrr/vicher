@@ -7,7 +7,7 @@ import { figureSandbox } from '@/renderer/figure/view/FigureSandbox';
 import { type FigureHost, FigureView } from '@/renderer/figure/view/FigureView';
 import { canAnimate, ease } from '@/shared/view/motion';
 
-/** What a reply needs to draw Markdown and maths; the chat pane provides it. `diagrams` also draws its Mermaid fences. */
+/** `diagrams` also draws the Mermaid fences. */
 export interface MarkdownTarget {
   render(el: HTMLElement, markdown: string, options?: { diagrams?: boolean }): Promise<void>;
   release(container?: HTMLElement): void;
@@ -39,11 +39,7 @@ function addDrawingCard(frame: HTMLElement, label: string): void {
   card.createSpan({ cls: 'vicher-diagram-card-label', text: label });
 }
 
-/**
- * Markdown prose that renders each finished top-level block once, and re-renders only the last block,
- * the one still being written, so a long reply costs the same per frame as a short one.
- */
-class Prose {
+class StreamingProse {
   private settled = 0;
   private tail: HTMLElement | null = null;
   private tailText = '';
@@ -86,19 +82,17 @@ function lastBlockStart(text: string, from: number): number {
 export class ReplyFigures {
   /** One for each figure that has started to run, resolved once it has drawn or failed. */
   readonly outcomes: Promise<unknown>[] = [];
-  /** Failures of a live reply that a repair may fix, by figure number. */
-  readonly held = new Map<number, { error: string; showError(): void }>();
-  /** Once set, a failure shows its error card at once instead of being held. */
-  settled = false;
+  readonly repairableFailures = new Map<number, { error: string; showError(): void }>();
+  holdsFailures: boolean;
 
-  /** `live` is false for a saved reply drawn again, which never asks for a repair. `send` sends a Quiz answer. */
-  constructor(readonly live: boolean, readonly send?: (message: string) => boolean) {}
+  constructor(readonly live: boolean, readonly send?: (message: string) => boolean) {
+    this.holdsFailures = live;
+  }
 }
 
 type Part =
-  | { kind: 'prose'; el: HTMLElement; prose: Prose }
+  | { kind: 'prose'; el: HTMLElement; prose: StreamingProse }
   | { kind: 'mermaid'; el: HTMLElement; drawn: boolean }
-  /** `view` is absent for a figure past the reply's limit, which shows as code. */
   | { kind: 'figure'; el: HTMLElement; view?: FigureView; drawn: boolean; ordinal: number };
 
 export class TextBlock {
@@ -107,12 +101,11 @@ export class TextBlock {
   private complete = false;
   private frame: number | null = null;
 
-  /** `first` is the number of this block's first figure in the reply. */
   constructor(
     private readonly el: HTMLElement,
     private readonly markdown: MarkdownTarget,
     private readonly figures: ReplyFigures,
-    private readonly first: number,
+    private readonly firstFigureOrdinal: number,
   ) {}
 
   /** Renders the text so far, at most once per frame. */
@@ -135,17 +128,17 @@ export class TextBlock {
     this.render();
   }
 
-  /** Draws the fixes for this block's figures in place, never held, and returns those that drew, which `text` then holds. */
+  /** Draws the fixes for this block's figures in place and returns those that drew, which `text` then holds. */
   async repair(fixes: ReadonlyMap<number, string>): Promise<ReadonlyMap<number, string>> {
     const fixed = new Map<number, string>();
     await Promise.all(this.parts.map(async (part) => {
       if (part.kind !== 'figure' || !part.view) return;
       const fix = fixes.get(part.ordinal);
       if (fix === undefined) return;
-      this.figures.held.delete(part.ordinal);
-      if (await this.drawFigure(part, part.view, fix)) fixed.set(part.ordinal, fix);
+      this.figures.repairableFailures.delete(part.ordinal);
+      if (await this.drawFigure(part, part.view, fix, { hold: false })) fixed.set(part.ordinal, fix);
     }));
-    this.source = replaceFigures(this.source, fixed, this.first);
+    this.source = replaceFigures(this.source, fixed, this.firstFigureOrdinal);
     return fixed;
   }
 
@@ -162,14 +155,14 @@ export class TextBlock {
       let part = this.parts[index];
       if (part?.kind !== segment.kind) {
         this.removeFrom(index);
-        part = this.createPart(segment, this.first + figures);
+        part = this.createPart(segment, this.firstFigureOrdinal + figures);
         this.parts.push(part);
       }
       if (part.kind === 'figure' && segment.kind === 'figure') {
         figures += 1;
         if (!part.drawn && (segment.closed || this.complete)) {
           part.drawn = true;
-          if (part.view) this.figures.outcomes.push(this.drawFigure(part, part.view, segment.text));
+          if (part.view) this.figures.outcomes.push(this.drawFigure(part, part.view, segment.text, { hold: true }));
           else this.drawAsCode(part, segment.text);
         }
       } else if (part.kind === 'mermaid' && segment.kind === 'mermaid') {
@@ -181,8 +174,7 @@ export class TextBlock {
     this.removeFrom(segments.length);
   }
 
-  /** Runs the figure under the drawing card and says if it drew. A live failure a repair may fix keeps the card and is held; any other shows its error card. */
-  private async drawFigure(part: Extract<Part, { kind: 'figure' }>, view: FigureView, source: string): Promise<boolean> {
+  private async drawFigure(part: Extract<Part, { kind: 'figure' }>, view: FigureView, source: string, { hold }: { hold: boolean }): Promise<boolean> {
     const showError = (error: string): void => {
       view.showError(error, source);
       reveal(part.el);
@@ -193,7 +185,7 @@ export class TextBlock {
         reveal(part.el);
         return true;
       }
-      if (this.figures.live && outcome.repairable && !this.figures.settled) this.figures.held.set(part.ordinal, { error: outcome.error, showError: () => showError(outcome.error) });
+      if (hold && outcome.repairable && this.figures.holdsFailures) this.figures.repairableFailures.set(part.ordinal, { error: outcome.error, showError: () => showError(outcome.error) });
       else showError(outcome.error);
     } catch (error) {
       console.error('Vicher: a figure failed to draw', error);
@@ -220,7 +212,7 @@ export class TextBlock {
 
   private createPart(segment: ReplySegment, ordinal: number): Part {
     const el = this.el.createDiv({ cls: `vicher-reply-${segment.kind}` });
-    if (segment.kind === 'prose') return { kind: 'prose', el, prose: new Prose(el, this.markdown) };
+    if (segment.kind === 'prose') return { kind: 'prose', el, prose: new StreamingProse(el, this.markdown) };
     el.addClass('is-drawing');
     if (segment.kind === 'mermaid') {
       addDrawingCard(el, 'Drawing diagram');
