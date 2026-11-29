@@ -75,7 +75,7 @@ export type ThreadItem =
   | { type: 'imageView'; id: string; path: string }
   | { type: 'reasoning'; id: string }
   | { type: 'userMessage'; id: string }
-  /** A subagent's lifecycle, reported on the thread that started it; the subagent runs as its own thread, `agentThreadId`. */
+  /** A subagent's lifecycle, reported on the thread that acted on it (the spawner, the thread that gave its task, or the one that messaged it); the subagent runs as its own thread, `agentThreadId`. */
   | { type: 'subAgentActivity'; id: string; agentThreadId: string; agentPath: string }
   | { type: 'collabAgentToolCall'; id: string; receiverThreadIds: string[]; prompt: string | null }
   | { type: 'other'; id: string };

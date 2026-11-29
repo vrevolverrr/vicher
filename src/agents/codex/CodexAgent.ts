@@ -364,7 +364,7 @@ class CodexSession implements AgentSession {
     this.emit({ type: 'background', tasks: this.background() });
   }
 
-  /** Learns the parent's children from its items, outside any turn too, since a finished child is reported after the parent's turn. */
+  /** Learns the parent's children from its items, outside any turn too, since a finished child can be reported after the parent's turn. */
   private trackChildren(item: ThreadItem): void {
     if (item.type === 'subAgentActivity' && !this.children.has(item.agentThreadId)) {
       this.children.set(item.agentThreadId, agentName(item.agentPath));
@@ -436,7 +436,7 @@ class CodexSession implements AgentSession {
   }
 
   private onTokenUsage(params: TokenUsageParams): void {
-    // A resumed thread replays its last usage when a turn starts, under the earlier turn's id, so this checks the thread only.
+    // A resumed thread replays its last usage after the resume response, under the earlier turn's id, so this checks the thread only.
     const { last, modelContextWindow } = params.tokenUsage;
     if (params.threadId === this.id && (this.turnId || this.starting) && modelContextWindow) this.emit({ type: 'usage', used: last.totalTokens, window: modelContextWindow });
   }

@@ -101,7 +101,7 @@ export class CodexPermissionAdapter implements AgentPermissionAdapter<CodexPermi
     return turn && await this.request({ id, method, params }, turn) ? accepted(params) : denied;
   }
 
-  /** The native reply to `item/tool/requestUserInput`; no answers declines it. */
+  /** The native reply to `item/tool/requestUserInput`; the protocol has no decline, so an empty answers map gives the model no answers, as the app-server itself does when a request fails. */
   async answer(id: string | number, { threadId, questions }: CodexQuestionRequest, turn: AgentApprovalContext | undefined): Promise<{ answers: Record<string, { answers: string[] }> }> {
     if (!turn || !Array.isArray(questions) || !questions.length) return { answers: {} };
     const asked = questions.map((question): AgentQuestion => ({

@@ -230,7 +230,7 @@ export class Chat {
     });
   }
 
-  /** Starting a new process restores native settings when returning to Inherit, including Codex's sandbox. */
+  /** A running session keeps the overrides it was given, so returning to Inherit needs a new session that reads native settings again. */
   async choosePermission(permissionPolicy: PermissionPolicy): Promise<void> {
     if (this.closed || this.switching || permissionPolicy === this.permissionPolicy) return;
     this.chat = { ...this.chat, permissionPolicy };

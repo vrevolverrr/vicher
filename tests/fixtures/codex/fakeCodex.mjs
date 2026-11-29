@@ -212,7 +212,7 @@ function playTurn(turnId, scenario, input) {
       break;
     case 'subagent':
     case 'subagent-unnamed': {
-      // Codex may spawn with no task text; then only the child's path names it.
+      // Codex reports a spawn only through subAgentActivity, which carries no task text, so only the child's path names it.
       const finish = spawnChild(scoped, 4, scenario === 'subagent-unnamed' ? null : undefined);
       say(THREAD_ID, turnId, 'msg-1', 'SPAWNED');
       completeTurn(THREAD_ID, turnId, 'completed');
@@ -274,7 +274,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         break;
       }
       const turnId = `turn-${++turnCount}`;
-      // A resumed thread replays its last usage under the earlier turn's id, ahead of the turn/start response.
+      // A resumed thread replays its last usage under the earlier turn's id, right after the thread/resume response, before any turn/start.
       if (scenarioOf(turnCount) === 'usage-replay') {
         notify('thread/tokenUsage/updated', { threadId: THREAD_ID, turnId: 'turn-0', tokenUsage: { total: { totalTokens: 90000 }, last: { totalTokens: 19000 }, modelContextWindow: 258400 } });
       }

@@ -45,7 +45,7 @@ export class CodexModelAdapter implements AgentModelAdapter {
     const selected = model ?? native.model;
     const row = rows.find((option) => option.id === selected);
     const configEffort = native.reasoningEffort ?? undefined;
-    // Codex applies the config effort to any model, so one the model rejects would fail the turn.
+    // Codex sends a config effort below the model's range unchanged, and the API then fails the turn.
     const fits = configEffort !== undefined && (!row || row.supportedReasoningEfforts.some((option) => option.reasoningEffort === configEffort));
     return { model: selected, effort: effort ?? (fits ? configEffort : row?.defaultReasoningEffort) };
   }

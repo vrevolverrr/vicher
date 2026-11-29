@@ -371,7 +371,7 @@ for (const { agent, model } of AGENTS.filter(({ agent }) => !only || agent.id ==
       }
     });
 
-    // Claude ignores a Stop at 0 ms, drops the message at 60 ms and ends the turn at 500 ms.
+    // At 0 ms the message is still queued, so Claude ignores the Stop and runs it; later, Claude takes the message in and ends the turn with an error.
     for (const delay of [0, 60, 500]) {
       it(`stops a hidden turn ${delay} ms after the repair message goes out, and the next message works`, LIMIT, async () => {
         const chat = liveChat(agent, model);
