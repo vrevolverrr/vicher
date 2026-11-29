@@ -54,7 +54,9 @@ export default class VicherPlugin extends Plugin {
     this.tour = new HighlightTour(this.stage);
     this.registerEditorExtension(highlightMarks);
     this.images = new VaultAttachments(this.app.vault.adapter, `${pluginDir}/attachments`);
-    this.app.workspace.onLayoutReady(() => void this.chats.chatIds().then((ids) => this.images.sweep(new Set(ids))).catch(() => undefined));
+    this.app.workspace.onLayoutReady(() => void this.chats.chatIds().then((ids) => this.images.sweep(new Set(ids))).catch((error: unknown) => {
+      console.error('Vicher: could not remove the attachments of deleted chats', error);
+    }));
 
     this.registerView(VIEW_TYPE_CHAT, (leaf) => new ChatView(leaf, this, this.chats));
     this.addRibbonIcon('messages-square', 'Open Vicher chat', () => void this.openChat());
@@ -104,7 +106,7 @@ export default class VicherPlugin extends Plugin {
   private discoverModels(agents: Record<AgentId, AgentAdapter>): Record<AgentId, Promise<ModelOption[]>> {
     const ready = new Promise<void>((resolve) => this.app.workspace.onLayoutReady(resolve));
     const models = (id: AgentId): Promise<ModelOption[]> => ready
-      .then(() => agents[id].models())
+      .then(() => agents[id].models({ cwd: this.vaultPath }))
       .catch((error: unknown) => {
         console.error(`Vicher: could not list ${PROVIDERS[id].name} models`, error);
         return [];
@@ -112,11 +114,14 @@ export default class VicherPlugin extends Plugin {
     return Object.fromEntries(AGENT_IDS.map((id) => [id, models(id)])) as Record<AgentId, Promise<ModelOption[]>>;
   }
 
-  createChat(id: ChatId, saved: ChatRecord | null, events: ChatEvents): Chat {
+  private get vaultPath(): string {
     const vault = this.app.vault.adapter;
+    return vault instanceof FileSystemAdapter ? vault.getBasePath() : '';
+  }
+
+  createChat(id: ChatId, saved: ChatRecord | null, events: ChatEvents): Chat {
     return new Chat(saved ?? newChat(id, this.defaults.agent), {
-      defaults: this.defaults, agents: this.agents, models: this.models, store: this.chats,
-      cwd: vault instanceof FileSystemAdapter ? vault.getBasePath() : '',
+      defaults: this.defaults, agents: this.agents, models: this.models, store: this.chats, cwd: this.vaultPath,
     }, events);
   }
 

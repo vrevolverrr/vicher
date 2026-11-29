@@ -49,15 +49,14 @@ export class CodexAgent implements AgentAdapter {
     return output === null ? 'logged-out' : 'logged-in';
   }
 
-  async models(cliPath?: string): Promise<ModelOption[]> {
+  async models({ cwd, cliPath }: Pick<AgentSessionOptions, 'cwd' | 'cliPath'>): Promise<ModelOption[]> {
     const cli = await resolveCLI(cliPath, findCodexBinaryPath);
     if (!cli) return [];
-    const { proc, transport } = await startAppServer(cli, os.homedir(), this.userEnv());
+    const { proc, transport } = await startAppServer(cli, cwd, this.userEnv());
     try {
       return await new CodexModelAdapter(
         (cursor) => transport.request<ModelListResult>('model/list', { cursor }),
-        // Discovery runs in the home folder, so a vault's .codex/config.toml only changes the label, not the sessions.
-        () => transport.request<ThreadStartResult>('thread/start', { cwd: os.homedir(), ephemeral: true }),
+        () => transport.request<ThreadStartResult>('thread/start', { cwd, ephemeral: true }),
       ).listModels();
     } finally {
       transport.dispose();
@@ -364,9 +363,9 @@ class CodexSession implements AgentSession {
     this.emit({ type: 'background', tasks: this.background() });
   }
 
-  /** Learns the parent's children from its items, outside any turn too, since a finished child can be reported after the parent's turn. */
+  /** The parent's children are the subagents it started. Its other activity items can name a subagent of a child, which the parent messaged or interrupted. */
   private trackChildren(item: ThreadItem): void {
-    if (item.type === 'subAgentActivity' && !this.children.has(item.agentThreadId)) {
+    if (item.type === 'subAgentActivity' && item.kind === 'started' && !this.children.has(item.agentThreadId)) {
       this.children.set(item.agentThreadId, agentName(item.agentPath));
       if (this.runs.has(item.agentThreadId)) this.emitBackground();
     }

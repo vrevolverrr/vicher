@@ -51,7 +51,7 @@ export class ClaudeAgent implements AgentAdapter {
     return output === null ? 'logged-out' : 'logged-in';
   }
 
-  async models(cliPath?: string): Promise<ModelOption[]> {
+  async models({ cliPath }: Pick<AgentSessionOptions, 'cwd' | 'cliPath'>): Promise<ModelOption[]> {
     const cli = await resolveCLI(cliPath, findClaudeBinaryPath);
     if (!cli) return [];
     const query = this.query ?? (await loadClaudeAgentSDK()).query;

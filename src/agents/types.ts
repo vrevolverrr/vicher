@@ -207,7 +207,7 @@ export interface AgentAdapter {
   /** How the prompt names a file the CLI loads itself, or undefined when the turn must carry the file's text. */
   readonly fileMention?: (path: string) => string | undefined;
   authState(cliPath?: string): Promise<AuthState>;
-  /** The CLI's own model list, one entry per family; starts a short-lived CLI process. */
-  models(cliPath?: string): Promise<ModelOption[]>;
+  /** The CLI's own model list, one entry per family, with the default a session in `cwd` gets; starts a short-lived CLI process. */
+  models(options: Pick<AgentSessionOptions, 'cwd' | 'cliPath'>): Promise<ModelOption[]>;
   openSession(options: AgentSessionOptions): Promise<AgentSession>;
 }

@@ -194,7 +194,7 @@ for (const { agent, model } of AGENTS.filter(({ agent }) => !only || agent.id ==
     });
 
     it('lists its models, one default, and switches to one mid-session', LIMIT, async () => {
-      const models = await agent.models();
+      const models = await agent.models({ cwd });
       assert.equal(models.filter((option) => option.isDefault).length, 1, JSON.stringify(models));
       assert.ok(models.some((option) => option.id === model), JSON.stringify(models));
 

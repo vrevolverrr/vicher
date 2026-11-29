@@ -214,6 +214,20 @@ function playTurn(turnId, scenario, input) {
       finish();
       break;
     }
+    case 'subagent-grandchild': {
+      // The root messages its child's subagent, so Codex reports that subagent on the root: the message, then the end of the turn it started.
+      const finish = spawnChild(scoped, 4);
+      const grandchild = { agentThreadId: 'grandchild-1', agentPath: '/root/counter_4/inner', model: null, reasoningEffort: null };
+      startTurn('grandchild-1', 'grandchild-turn-2');
+      notify('item/completed', { ...scoped, item: { type: 'subAgentActivity', id: 'grand-interacted', kind: 'interacted', ...grandchild } });
+      say(THREAD_ID, turnId, 'msg-1', 'SPAWNED');
+      completeTurn(THREAD_ID, turnId, 'completed');
+      say('grandchild-1', 'grandchild-turn-2', 'grand-msg-2', 'inner again');
+      completeTurn('grandchild-1', 'grandchild-turn-2', 'completed');
+      notify('item/completed', { threadId: THREAD_ID, item: { type: 'subAgentActivity', id: 'grand-completed', kind: 'completed', ...grandchild } });
+      finish();
+      break;
+    }
     case 'subagent-long':
     case 'subagent-exit':
       spawnChild(scoped, 4);

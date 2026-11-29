@@ -400,6 +400,25 @@ describe('CodexAgent session', () => {
     ]);
   });
 
+  it('lists only the subagents the parent started, not a subagent of theirs that the parent messaged', async () => {
+    const tutor = await open('subagent-grandchild');
+    const { until } = record(tutor);
+
+    tutor.send({ id: 'A', text: 'Spawn a counter, then message its helper.' });
+    const events = await until(has('notice'));
+    await until((all) => all.at(-1)?.type === 'background');
+
+    const task = { id: 'child-4', description: 'Count to 4' };
+    expect(events).toEqual([
+      { type: 'user', id: 'A' },
+      { type: 'background', tasks: [task] },
+      { type: 'text', delta: 'SPAWNED' },
+      { type: 'done', status: 'completed' },
+      { type: 'notice', task: 'child-4', description: 'Count to 4', status: 'completed', text: '4' },
+      { type: 'background', tasks: [] },
+    ]);
+  });
+
   it('names a subagent spawned with no task text by the last part of its path', async () => {
     const tutor = await open('subagent-unnamed');
     const { until } = record(tutor);
@@ -561,7 +580,7 @@ describe('CodexAgent skills', () => {
 
 describe('CodexAgent models', () => {
   it('lists each family once, on its latest version, across every page', async () => {
-    const models = await new CodexAgent().models(FAKE_CODEX);
+    const models = await new CodexAgent().models({ cwd: workDir, cliPath: FAKE_CODEX });
 
     const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
     expect(models).toEqual([
@@ -569,6 +588,12 @@ describe('CodexAgent models', () => {
       { id: 'gpt-6-astra', name: 'Astra', efforts: [...efforts, 'ultra'], isDefault: false },
       { id: 'gpt-6-luna', name: 'Luna', efforts, isDefault: false },
     ]);
+  });
+
+  it('reads the default model in the folder sessions run in, so its config.toml picks the Auto model', async () => {
+    await new CodexAgent().models({ cwd: workDir, cliPath: FAKE_CODEX });
+
+    expect(paramsOf('thread/start')).toEqual({ cwd: workDir, ephemeral: true });
   });
 
   it('sends the chosen model and effort on the next turn, and the defaults once switched back', async () => {

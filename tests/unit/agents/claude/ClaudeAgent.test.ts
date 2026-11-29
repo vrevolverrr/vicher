@@ -1,7 +1,7 @@
 import type { ModelInfo, Options, Query, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { ClaudeAgent, type ClaudeQuery } from '@/agents/claude/ClaudeAgent';
@@ -741,7 +741,7 @@ describe('ClaudeAgent models', () => {
   it('lists each family once, on its latest version, with the default marked', async () => {
     const cli = new FakeClaude();
 
-    const models = await new ClaudeAgent(cli.query).models(process.execPath);
+    const models = await new ClaudeAgent(cli.query).models({ cwd: homedir(), cliPath: process.execPath });
 
     const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
     expect(models).toEqual([
@@ -755,7 +755,7 @@ describe('ClaudeAgent models', () => {
   it('lists models from a process with no setting sources, then closes it', async () => {
     const cli = new FakeClaude();
 
-    await new ClaudeAgent(cli.query).models(process.execPath);
+    await new ClaudeAgent(cli.query).models({ cwd: homedir(), cliPath: process.execPath });
 
     expect(cli.options!.settingSources).toEqual([]);
     expect(cli.options!.persistSession).toBe(false);
