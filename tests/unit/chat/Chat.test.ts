@@ -392,6 +392,34 @@ describe('Chat', () => {
     expect(chat.agent).toBe('codex');
   });
 
+  it('applies a model picked while an agent switch waits, after the switch', async () => {
+    const { chat, sessions, answer } = setup();
+    chat.open(); await settle();
+    const sending = chat.send(context);
+    await settle();
+    const switching = chat.switchAgentAndChoose('codex', {});
+    await settle();
+    const choosing = chat.switchAgentAndChoose('codex', { model: 'gpt-6-astra' });
+    answer('Because.', sessions[0]); await sending; await switching; await choosing;
+    expect(chat.agent).toBe('codex');
+    expect(chat.choice('codex')).toEqual({ model: 'gpt-6-astra' });
+    expect(chat.record.choice).toEqual({ model: 'gpt-6-astra' });
+  });
+
+  it('applies a permission picked while an agent switch waits, after the switch', async () => {
+    const { chat, sessions, answer } = setup();
+    chat.open(); await settle();
+    const sending = chat.send(context);
+    await settle();
+    const switching = chat.switchAgentAndChoose('codex', {});
+    await settle();
+    const changing = chat.choosePermission('approval');
+    answer('Because.', sessions[0]); await sending; await switching; await changing;
+    expect(chat.agent).toBe('codex');
+    expect(chat.permissionPolicy).toBe('approval');
+    expect(sessions.at(-1)!.options).toMatchObject({ permissionPolicy: 'approval' });
+  });
+
   it('saves an agent switch of a chat with turns, and not of an empty one', async () => {
     const turns = [{ role: 'user' as const, message: 'q', at: 1 }];
     const kept = setup({ sessionId: 'old', turns });
