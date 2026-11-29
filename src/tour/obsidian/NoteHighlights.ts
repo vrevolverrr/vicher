@@ -46,7 +46,7 @@ export class NoteHighlights implements TourStage {
   }
 
   timing(ms: number): void {
-    this.overlay.setTiming(ms);
+    this.overlay.drainOver(ms);
   }
 
   rest(): void {
@@ -118,7 +118,7 @@ export class NoteHighlights implements TourStage {
     }
     return () => {
       const end = cm.coordsAtPos(span.end, -1);
-      return end ? { x: end.right, y: end.bottom, top: end.top } : null;
+      return end ? { x: end.right, lineBottom: end.bottom, lineTop: end.top } : null;
     };
   }
 
@@ -140,7 +140,7 @@ export class NoteHighlights implements TourStage {
     return () => {
       const rects = range.getClientRects();
       const last = rects[rects.length - 1];
-      return last ? { x: last.right, y: last.bottom, top: last.top } : null;
+      return last ? { x: last.right, lineBottom: last.bottom, lineTop: last.top } : null;
     };
   }
 

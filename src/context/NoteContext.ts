@@ -46,14 +46,14 @@ export class NoteContext {
 
   /** Takes in the editor's state; true when what the chat shows has changed. */
   update(source: NoteSource | null): boolean {
-    const before = this.signature();
+    const before = this.chipSignature();
     if (source) {
       this.follow(source);
     } else {
       this.noteSource = null;
       this.current = null;
     }
-    return before !== this.signature();
+    return before !== this.chipSignature();
   }
 
   toggleNote(): void {
@@ -83,8 +83,7 @@ export class NoteContext {
     else if (!keepSelection || this.current?.path !== path) this.current = null;
   }
 
-  /** Covers what the chat draws, so a selection that grows in place does not redraw it unless its line count changes. */
-  private signature(): string {
+  private chipSignature(): string {
     const selected = this.current && lineCount(this.current.text);
     return [this.noteSource, this.excluded === this.noteSource, this.current?.path, selected].join('\0');
   }

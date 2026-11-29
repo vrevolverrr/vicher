@@ -30,7 +30,6 @@ export class VicherSettingTab extends PluginSettingTab {
             area.setPlaceholder(`${PROVIDERS[DEFAULT_AGENT].apiKey}=...`).setValue(this.env.text).onChange(showProblems);
             area.inputEl.rows = 8;
             area.inputEl.spellcheck = false;
-            // Saved when the field loses focus, not on every keystroke.
             area.inputEl.addEventListener('change', () => this.env.set(area.getValue()));
           });
           const problems = setting.settingEl.createDiv({ cls: 'vicher-env-problems' });

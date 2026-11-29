@@ -5,7 +5,7 @@ const bandPane = { top: 100, height: 500 };
 const card = { width: 120, height: 40 };
 
 describe('placeCard', () => {
-  const at = (x: number, y: number) => ({ x, y, top: y - 18 });
+  const at = (x: number, y: number) => ({ x, lineBottom: y, lineTop: y - 18 });
 
   it('hangs under the cursor, clear of it and of the marked line', () => {
     expect(placeCard(at(50, 50), card, pane)).toEqual({ x: 56, y: 83 });

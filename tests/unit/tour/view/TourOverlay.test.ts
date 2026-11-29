@@ -22,21 +22,21 @@ describe('TourOverlay', () => {
 
   it('shows the comment and follows the point each frame', () => {
     const { overlay, layer, pane } = setup();
-    let point = { x: 10, y: 20, top: 2 };
+    let point = { x: 10, lineBottom: 20, lineTop: 2 };
 
     overlay.show(() => point, pane, 'Missing factor');
     frames.shift()!(0);
     expect(layer.querySelector('.vicher-tour-text')!.textContent).toBe('Missing factor');
     expect((layer.querySelector('.vicher-tour-cursor') as HTMLElement).style.transform).toBe('translate(10px, 20px)');
 
-    point = { x: 30, y: 60, top: 42 };
+    point = { x: 30, lineBottom: 60, lineTop: 42 };
     frames.shift()!(16);
     expect((layer.querySelector('.vicher-tour-cursor') as HTMLElement).style.transform).toBe('translate(30px, 60px)');
   });
 
   it('hides while the point is outside the pane or unknown, and shows again when it returns', () => {
     const { overlay, layer, pane } = setup();
-    let point: { x: number; y: number; top: number } | null = { x: 500, y: 20, top: 2 };
+    let point: { x: number; lineBottom: number; lineTop: number } | null = { x: 500, lineBottom: 20, lineTop: 2 };
 
     overlay.show(() => point, pane);
     frames.shift()!(0);
@@ -44,7 +44,7 @@ describe('TourOverlay', () => {
     point = null;
     frames.shift()!(16);
     expect(layer.classList.contains('is-hidden')).toBe(true);
-    point = { x: 5, y: 5, top: 0 };
+    point = { x: 5, lineBottom: 5, lineTop: 0 };
     frames.shift()!(32);
     expect(layer.classList.contains('is-hidden')).toBe(false);
   });
@@ -52,7 +52,7 @@ describe('TourOverlay', () => {
   it('stops drawing when hidden', () => {
     const { overlay, layer, pane } = setup();
 
-    overlay.show(() => ({ x: 1, y: 1, top: 0 }), pane);
+    overlay.show(() => ({ x: 1, lineBottom: 1, lineTop: 0 }), pane);
     overlay.hide();
 
     expect(layer.classList.contains('is-active')).toBe(false);
@@ -75,10 +75,10 @@ describe('TourOverlay', () => {
     const { overlay, layer } = setup();
     const bar = layer.querySelector<HTMLElement>('.vicher-tour-bar')!;
 
-    overlay.setTiming(2705);
+    overlay.drainOver(2705);
     expect(bar.style.getPropertyValue('--vicher-tour-ms')).toBe('2705ms');
     expect(bar.classList.contains('is-timing')).toBe(true);
-    overlay.setTiming(1500);
+    overlay.drainOver(1500);
     expect(bar.style.getPropertyValue('--vicher-tour-ms')).toBe('1500ms');
   });
 
@@ -86,9 +86,9 @@ describe('TourOverlay', () => {
     const { overlay, layer, pane } = setup();
     const card = layer.querySelector('.vicher-tour-card')!;
 
-    overlay.show(() => ({ x: 1, y: 1, top: 0 }), pane);
+    overlay.show(() => ({ x: 1, lineBottom: 1, lineTop: 0 }), pane);
     expect(card.classList.contains('is-empty')).toBe(true);
-    overlay.show(() => ({ x: 1, y: 1, top: 0 }), pane, 'Look here');
+    overlay.show(() => ({ x: 1, lineBottom: 1, lineTop: 0 }), pane, 'Look here');
     expect(card.classList.contains('is-empty')).toBe(false);
     expect(card.classList.contains('is-in')).toBe(true);
   });

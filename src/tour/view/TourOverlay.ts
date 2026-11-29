@@ -1,5 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { type Anchor, placeCard, type Size } from '@/tour/placeCard';
+import { type Anchor, CURSOR, placeCard, type Size } from '@/tour/placeCard';
 import TourCard from '@/tour/view/TourCard.svelte';
 
 const GLIDE_MS = 450;
@@ -21,8 +21,8 @@ export class TourOverlay {
     this.cursor = this.layer.createDiv({ cls: 'vicher-tour-cursor' });
     const arrow = this.layer.ownerDocument.createElementNS(SVG, 'svg');
     arrow.setAttribute('viewBox', '0 0 22 26');
-    arrow.setAttribute('width', '26');
-    arrow.setAttribute('height', '31');
+    arrow.setAttribute('width', String(CURSOR.width));
+    arrow.setAttribute('height', String(CURSOR.height));
     const shape = this.layer.ownerDocument.createElementNS(SVG, 'path');
     shape.setAttribute('d', 'M2.18 4.59 Q2 2 4.02 3.63 L17.98 14.87 Q20 16.5 17.44 16.97 L10.57 18.21 Q9 18.5 7.87 19.63 L5.34 22.16 Q3.5 24 3.32 21.41 Z');
     arrow.append(shape);
@@ -46,9 +46,8 @@ export class TourOverlay {
     if (!this.frame) this.frame = window.requestAnimationFrame(this.tick);
   }
 
-  /** Drains the line on the card's bottom edge over `ms`; it freezes while the pointer is on the card. */
-  setTiming(ms: number): void {
-    this.card.setTiming(ms);
+  drainOver(ms: number): void {
+    this.card.drainOver(ms);
   }
 
   hide(): void {
@@ -69,10 +68,10 @@ export class TourOverlay {
     this.frame = window.requestAnimationFrame(this.tick);
     const point = this.target?.() ?? null;
     const bounds = this.pane?.getBoundingClientRect();
-    const visible = !!point && !!bounds && point.x >= bounds.left && point.x <= bounds.right && point.y >= bounds.top && point.y <= bounds.bottom;
+    const visible = !!point && !!bounds && point.x >= bounds.left && point.x <= bounds.right && point.lineBottom >= bounds.top && point.lineBottom <= bounds.bottom;
     this.layer.toggleClass('is-hidden', !visible);
     if (!visible) return;
-    this.cursor.style.transform = `translate(${point.x}px, ${point.y}px)`;
+    this.cursor.style.transform = `translate(${point.x}px, ${point.lineBottom}px)`;
     const at = placeCard(point, this.size, bounds);
     this.cardEl.style.transform = `translate(${at.x}px, ${at.y}px)`;
   };

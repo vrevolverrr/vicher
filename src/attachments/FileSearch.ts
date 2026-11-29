@@ -10,13 +10,12 @@ interface Entry extends SearchFile {
   lowerPath: string;
 }
 
-/** Fewer is better: the name starts with the query, contains it, the path contains it, then the letters in order. */
-function rank({ lowerName, lowerPath }: Entry, query: string): number {
+function rank({ lowerName, lowerPath }: Entry, query: string): number | null {
   if (lowerName.startsWith(query)) return 0;
   if (lowerName.includes(query)) return 1;
   if (lowerPath.includes(query)) return 2;
   if (inOrder(lowerName, query)) return 3;
-  return inOrder(lowerPath, query) ? 4 : -1;
+  return inOrder(lowerPath, query) ? 4 : null;
 }
 
 function inOrder(text: string, query: string): boolean {
@@ -62,7 +61,7 @@ export class FileSearch {
     const best: Scored[] = [];
     for (const entry of this.entries.values()) {
       const score = rank(entry, needle);
-      if (score < 0) continue;
+      if (score === null) continue;
       const candidate = { entry, rank: score };
       if (best.length === limit && compare(candidate, best[limit - 1]) >= 0) continue;
       let at = best.length === limit ? limit - 1 : best.length;

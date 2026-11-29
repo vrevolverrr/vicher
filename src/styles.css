@@ -536,7 +536,7 @@ body {
 /* Pele fits the drawing to the pane's width. */
 .vicher-mermaid > svg {
   display: block;
-  min-width: calc(var(--vicher-diagram-width, 0px) * 0.75);
+  min-width: calc(var(--vicher-diagram-natural-width, 0px) * 0.75);
   margin-inline: auto;
 }
 

@@ -43,7 +43,7 @@ export class VaultFileIndex {
 
   private build(): FileSearch {
     const search = new FileSearch();
-    for (const file of this.app.vault.getFiles()) if (isIndexed(file)) search.add(file.path);
+    for (const file of this.app.vault.getFiles()) if (isMentionable(file)) search.add(file.path);
     for (const folder of this.app.vault.getAllFolders(false)) search.add(folder.path, true);
     return search;
   }
@@ -51,7 +51,7 @@ export class VaultFileIndex {
   private track(file: TAbstractFile): void {
     if (!this.search) return;
     if (file instanceof TFolder) this.search.add(file.path, true);
-    else if (file instanceof TFile && isIndexed(file)) this.search.add(file.path);
+    else if (file instanceof TFile && isMentionable(file)) this.search.add(file.path);
   }
 
   private forget(file: TAbstractFile, path: string): void {
@@ -61,7 +61,6 @@ export class VaultFileIndex {
   }
 }
 
-/** Images attach through the image path, not as a mention. */
-function isIndexed(file: TFile): boolean {
+function isMentionable(file: TFile): boolean {
   return !mediaTypeOfExtension(file.extension);
 }

@@ -7,26 +7,24 @@ const IGNORED = /[*_`~$\\\u200B-\u200D\uFEFF]/;
 const LINE_MARKER = /(?:>\s*)+(?:\[![^\]\s]*\][+-]?\s*)?|[-+*]\s|#{1,6}\s|\d{1,3}[.)]\s/y;
 const SWAPPED: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '−': '-', '…': '...' };
 
-/** `at[i]` is where the folded character `i` came from in the source. */
 interface Folded {
   text: string;
-  at: number[];
+  sourceIndex: number[];
 }
 
 function fold(source: string, lower: boolean): Folded {
   let text = '';
-  const at: number[] = [];
+  const sourceIndex: number[] = [];
   let gap = false;
-  // The start of the text is the start of a line, so a quote may begin with a marker too.
-  let broke = true;
+  let atLineStart = true;
   for (let i = 0; i < source.length; i++) {
     const char = source[i];
     if (/\s/.test(char)) {
       gap = true;
-      broke ||= char === '\n';
+      atLineStart ||= char === '\n';
       continue;
     }
-    if (broke) {
+    if (atLineStart) {
       LINE_MARKER.lastIndex = i;
       const marker = LINE_MARKER.exec(source);
       if (marker) {
@@ -37,15 +35,15 @@ function fold(source: string, lower: boolean): Folded {
     if (IGNORED.test(char)) continue;
     if (gap && text) {
       text += ' ';
-      at.push(i);
+      sourceIndex.push(i);
     }
-    gap = broke = false;
+    gap = atLineStart = false;
     for (const out of SWAPPED[char] ?? (lower ? char.toLowerCase() : char)) {
       text += out;
-      at.push(i);
+      sourceIndex.push(i);
     }
   }
-  return { text, at };
+  return { text, sourceIndex };
 }
 
 interface QuoteOptions {
@@ -66,7 +64,7 @@ export function quoteMatches(content: string, quote: string, wholeWords = false)
     for (let from = haystack.text.indexOf(needle); from !== -1; from = haystack.text.indexOf(needle, from + 1)) {
       const to = from + needle.length;
       if (wholeWords && ((WORD.test(needle[0]) && !edge(from - 1)) || (WORD.test(needle.at(-1)!) && !edge(to)))) continue;
-      spans.push({ start: haystack.at[from], end: haystack.at[to - 1] + 1 });
+      spans.push({ start: haystack.sourceIndex[from], end: haystack.sourceIndex[to - 1] + 1 });
     }
     if (spans.length) return spans;
   }

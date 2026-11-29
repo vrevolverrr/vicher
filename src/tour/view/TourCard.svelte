@@ -32,7 +32,7 @@
     restart(card, 'is-in');
   }
 
-  export function setTiming(ms: number): void {
+  export function drainOver(ms: number): void {
     bar.style.setProperty('--vicher-tour-ms', `${ms}ms`);
     restart(bar, 'is-timing');
   }

@@ -1,8 +1,7 @@
-/** What the cursor points at: the end of the marked text. `y` is the bottom of its last line and `top` is the top of it. */
 export interface Anchor {
   x: number;
-  y: number;
-  top: number;
+  lineBottom: number;
+  lineTop: number;
 }
 
 export interface Size {
@@ -17,17 +16,18 @@ interface Box {
   bottom: number;
 }
 
+export const CURSOR = { width: 26, height: 31, tipInset: 2 } as const;
+
 const EDGE = 8;
-// The cursor hangs 29px below its tip, so the card starts under it and a little to the right.
 const OFFSET_X = 6;
-const BELOW = 33;
+const BELOW = CURSOR.height - CURSOR.tipInset + 4;
 const ABOVE = 10;
 
-export function placeCard({ x, y, top }: Anchor, card: Size, pane: Box): { x: number; y: number } {
+export function placeCard({ x, lineBottom, lineTop }: Anchor, card: Size, pane: Box): { x: number; y: number } {
   const left = Math.max(pane.left + EDGE, Math.min(x + OFFSET_X, pane.right - card.width - EDGE));
-  const below = y + BELOW;
+  const below = lineBottom + BELOW;
   const fits = below + card.height <= pane.bottom - EDGE;
-  return { x: left, y: fits ? below : Math.max(pane.top + EDGE, top - card.height - ABOVE) };
+  return { x: left, y: fits ? below : Math.max(pane.top + EDGE, lineTop - card.height - ABOVE) };
 }
 
 const BAND_TOP = 0.1;

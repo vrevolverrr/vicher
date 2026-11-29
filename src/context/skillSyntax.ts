@@ -7,8 +7,7 @@ export interface SkillTrigger {
 
 const SKILL_NAME = '[\\w:-]';
 
-/** Whether the message names a skill that runs only at the start of the prompt, so nothing may go before it. */
-export function skillLeads(message: string, syntax: SkillSyntax): boolean {
+export function leadsWithStartOnlySkill(message: string, syntax: SkillSyntax): boolean {
   return syntax.atStart && skillTokens(message, syntax).length > 0;
 }
 

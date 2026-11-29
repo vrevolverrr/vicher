@@ -1,7 +1,7 @@
 import type { SkillSyntax } from '@/agents/types';
 import { type NoteQuote, quoteOf } from '@/context/NoteContext';
 import type { Viewport } from '@/shared/Viewport';
-import { skillLeads } from '@/context/skillSyntax';
+import { leadsWithStartOnlySkill } from '@/context/skillSyntax';
 import type { FileText, TurnFile } from '@/context/ChatAttachment';
 import { lineCount } from '@/shared/lineCount';
 
@@ -20,7 +20,7 @@ export function buildTurn({ message, skillSyntax, note, files, fileTexts, select
   for (const { path, mention } of files ?? []) context.push(mention ?? attachmentElement(path, fileTexts?.get(path)));
   const quote = quoteOf(selection);
   if (quote) context.push(`<selection${selectionAttributes(quote)}>\n${quote.text}\n</selection>`);
-  return (skillLeads(message, skillSyntax) ? [message, ...context] : [...context, message]).filter(Boolean).join('\n\n');
+  return (leadsWithStartOnlySkill(message, skillSyntax) ? [message, ...context] : [...context, message]).filter(Boolean).join('\n\n');
 }
 
 function attachmentElement(path: string, content: FileText | undefined): string {

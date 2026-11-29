@@ -63,8 +63,7 @@ export async function renderMermaidDiagrams(
     pre.before(figure);
     const header = figure.createDiv({ cls: 'vicher-mermaid-header' });
     const box = figure.createDiv({ cls: 'vicher-mermaid' });
-    // Pele scales the drawing down to the pane; `styles.css` stops it where text would be too small to read.
-    const diagram = loaded.mount(box, source, { ...SAFE, zoom: false, onRender: ({ width }) => box.style.setProperty('--vicher-diagram-width', `${width}px`) });
+    const diagram = loaded.mount(box, source, { ...SAFE, zoom: false, onRender: ({ width }) => box.style.setProperty('--vicher-diagram-natural-width', `${width}px`) });
     if (!diagram.result) {
       diagram.destroy();
       figure.remove();

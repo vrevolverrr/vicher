@@ -17,12 +17,6 @@
   import type { TourStep } from '@/chat/ChatRecord';
   import type { WalkthroughHost } from '@/tour/view/WalkthroughHost';
 
-  /**
-   * A run of the stops an agent pointed at, drawn in the reply where it wrote them. One list of stops belongs to the
-   * whole reply and a run shows its own part of it, `count` stops from `start`, so a stop's number and what a click
-   * plays are the reply's, not the run's. As the tour plays, the stop on screen is marked, the ones before it count as
-   * done, and a click on any stop plays from there.
-   */
   interface Props {
     steps: readonly TourStep[];
     total: number;
@@ -35,19 +29,17 @@
 
   const numbered = $derived(total > 1);
   const indices = $derived(Array.from({ length: count }, (_, i) => start + i));
-  /** The stop on screen, or -1. */
-  let current = $state(-1);
-  /** The stops before this one count as done; the mark stays when the tour rests. */
-  let done = $state(0);
+  let current = $state<number | null>(null);
+  let doneBefore = $state(0);
   let missed = $state<number[]>([]);
 
   untrack(() =>
     host.watch((event) => {
-      current = -1;
+      current = null;
       if (!event) return;
       const at = steps.indexOf(event.step);
       if (event.state === 'playing') current = at;
-      done = at;
+      doneBefore = at;
       const others = missed.filter((index) => index !== at);
       missed = event.state === 'missed' ? [...others, at] : others;
     }),
@@ -58,7 +50,7 @@
   {#each indices as index (index)}
     {@const step = steps[index]}
     <button
-      class={[{ 'vicher-step': numbered }, 'vicher-walk-step', { 'is-current': current === index, 'is-done': index < done, 'is-missed': missed.includes(index) }]}
+      class={[{ 'vicher-step': numbered }, 'vicher-walk-step', { 'is-current': current === index, 'is-done': index < doneBefore, 'is-missed': missed.includes(index) }]}
       type="button"
       aria-label={numbered ? `Show stop ${index + 1}` : 'Show the highlight'}
       title={missed.includes(index) ? MISSED : undefined}

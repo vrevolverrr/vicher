@@ -71,9 +71,8 @@ export class OpenDocument {
     this.render();
   }
 
-  /** Refreshes a newly visible chat without replaying chip animations. */
   activate(): void {
-    this.refresh(false);
+    this.refresh({ animate: false });
   }
 
   /** Counts a selection as sent: it is not offered again until the student selects something else. */
@@ -82,10 +81,10 @@ export class OpenDocument {
       this.consumedChat = selection.key;
       if (this.chatSelection?.key === selection.key) this.chatSelection = null;
     } else this.context.dismissSelection(selection);
-    this.render(true);
+    this.render({ sent: true });
   }
 
-  private refresh(animate = true): void {
+  private refresh({ animate = true }: { animate?: boolean } = {}): void {
     if (this.scope.hidden) return;
     const selection = this.scope.ownerDocument.getSelection();
     const messages = this.scope.querySelector('.vicher-messages');
@@ -111,7 +110,7 @@ export class OpenDocument {
     }
     this.context.update(this.view && this.source(this.view));
     if (this.chatSelection) this.context.dismissSelection();
-    this.render(false, animate);
+    this.render({ animate });
   }
 
   private source(view: FileView): NoteSource {
@@ -141,7 +140,7 @@ export class OpenDocument {
     return { path, text, page, key: text };
   }
 
-  private render(sent = false, animate = true): void {
+  private render({ sent = false, animate = true }: { sent?: boolean; animate?: boolean } = {}): void {
     const { note } = this.context;
     const selection = this.chatSelection ?? this.context.selection;
     const file = this.view?.file;
