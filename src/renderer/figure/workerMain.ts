@@ -14,6 +14,7 @@ type Request = { kind: 'run'; source: string; params?: Record<string, unknown> }
 
 const ELEMENT = Symbol('element');
 const NAMES = ['Figure', ...ELEMENT_NAMES];
+const WORKER_OWNED_FN_PROPS = new Set(['f', 'pts', 'zs']);
 
 class FigureError extends Error {
   constructor(message: string, readonly line?: number) {
@@ -40,20 +41,26 @@ self.onmessage = (event) => {
   }
 };
 
-async function probe(): Promise<unknown> {
+function canImportBlob(): boolean {
   const url = URL.createObjectURL(new Blob(['self.__probe = 1;'], { type: 'text/javascript' }));
   try {
     importScripts(url);
+    return self.__probe === 1;
   } catch {
-    // Blocked: importWorks stays false.
+    return false;
+  } finally {
+    URL.revokeObjectURL(url);
   }
-  URL.revokeObjectURL(url);
+}
+
+async function probe(): Promise<unknown> {
+  const importWorks = canImportBlob();
   // Read off the global: esbuild rewrites a bare `require` to its own shim.
   const scope = self as unknown as Record<string, unknown>;
   // The probe's fetch must fail: the sandbox's policy blocks every request, even a data: URL.
   const request = scope.fetch as ((url: string) => Promise<unknown>) | undefined;
   const fetchBlocked = typeof request !== 'function' || (await request.call(self, 'data:text/plain,x').then(() => false, () => true));
-  return { require: typeof scope.require, process: typeof scope.process, importWorks: self.__probe === 1, fetchBlocked };
+  return { require: typeof scope.require, process: typeof scope.process, importWorks, fetchBlocked };
 }
 
 function run(source: string, sent: Record<string, unknown>): unknown {
@@ -70,6 +77,7 @@ function run(source: string, sent: Record<string, unknown>): unknown {
     if (shadow) throw new FigureError(`\`${name}\` is not an element here: your variable named ${name} shadows it`, source.slice(0, shadow.index).split('\n').length);
   }
   defineGlobals();
+  makeDeterministic();
 
   const url = URL.createObjectURL(new Blob([`self.__run = function (module, exports) {${code}\n};`], { type: 'text/javascript' }));
   const module: { exports: Record<string, unknown> } = { exports: {} };
@@ -113,7 +121,7 @@ function run(source: string, sent: Record<string, unknown>): unknown {
         frames.push({
           caption: typeof caption === 'function' ? call(caption) : '',
           ...(typeof heading === 'function' ? { heading: call(heading) } : {}),
-          root: plain(call(render), undefined),
+          root: plainTree(call(render), undefined),
         });
       } catch (error) {
         throw located(error, url, `Step ${i + 1}: `);
@@ -121,7 +129,7 @@ function run(source: string, sent: Record<string, unknown>): unknown {
     });
   } else {
     try {
-      frames.push({ caption: '', root: plain(result, undefined) });
+      frames.push({ caption: '', root: plainTree(result, undefined) });
     } catch (error) {
       throw located(error, url, '');
     }
@@ -134,7 +142,9 @@ function defineGlobals(): void {
   for (const name of [...NAMES, 'Fragment']) scope[name === 'Fragment' ? '__F' : name] = Object.freeze({ [ELEMENT]: name });
   scope.__h = h;
   Object.assign(scope, { intersect, foot, rotate, along, circleThrough, dist });
-  // Seeded and fixed, so a saved figure draws the same on every open.
+}
+
+function makeDeterministic(): void {
   let seed = 0x9e3779b9;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -148,13 +158,16 @@ function defineGlobals(): void {
 function h(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]): unknown {
   const kept = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== true && child !== false);
   if (typeof type === 'object' && type !== null && Object.hasOwn(type, ELEMENT)) {
-    const rest = { ...props };
-    // `key` is a React habit with no meaning here.
-    delete rest.key;
-    return { type: (type as Record<symbol, string>)[ELEMENT], props: rest, children: kept };
+    return { type: (type as Record<symbol, string>)[ELEMENT], props: withoutReactKey(props), children: kept };
   }
   if (typeof type === 'function') return (type as (props: unknown) => unknown)({ ...props, children: kept });
   throw new FigureError('An element was replaced by a value: do not name a variable after an element');
+}
+
+function withoutReactKey(props: Record<string, unknown> | null): Record<string, unknown> {
+  const rest = { ...props };
+  delete rest.key;
+  return rest;
 }
 
 function isWire(value: unknown): value is Wire {
@@ -163,25 +176,23 @@ function isWire(value: unknown): value is Wire {
 
 const spliced = (children: readonly unknown[]): unknown[] => children.flatMap((child) => (isWire(child) && child.type === 'Fragment' ? spliced(child.children) : [child]));
 
-/** The tree with Fragments spliced, each Fn sampled, and no function left. */
-function plain(value: unknown, plot: Wire | undefined, prop = ''): unknown {
+function plainTree(value: unknown, plot: Wire | undefined, prop = ''): unknown {
   if (typeof value === 'function') throw new FigureError(`${prop || 'A value'} is a function; only Fn's f may be one`);
-  if (Array.isArray(value)) return value.map((item) => plain(item, plot, prop));
+  if (Array.isArray(value)) return value.map((item) => plainTree(item, plot, prop));
   if (typeof value !== 'object' || value === null) return value;
-  if (!isWire(value)) return Object.fromEntries(Object.keys(value).map((key) => [key, plain((value as Record<string, unknown>)[key], plot, key)]));
+  if (!isWire(value)) return Object.fromEntries(Object.keys(value).map((key) => [key, plainTree((value as Record<string, unknown>)[key], plot, key)]));
   const children = spliced(value.children);
   const here = value.type === 'Plot' ? value : plot;
   const props: Record<string, unknown> = {};
   for (const key of Object.keys(value.props)) {
-    // pts and zs are what the worker samples, never what the program wrote.
-    if (value.type === 'Fn' && (key === 'f' || key === 'pts' || key === 'zs')) continue;
-    props[key] = plain(value.props[key], here, key);
+    if (value.type === 'Fn' && WORKER_OWNED_FN_PROPS.has(key)) continue;
+    props[key] = plainTree(value.props[key], here, key);
   }
   if (value.type === 'Fn') Object.assign(props, sample(value.props, here));
-  return { type: value.type, props, children: children.map((child) => plain(child, here, prop)) };
+  return { type: value.type, props, children: children.map((child) => plainTree(child, here, prop)) };
 }
 
-function sample(props: Record<string, unknown>, plot: Wire | undefined): { pts: unknown[] } | { zs: unknown[] } {
+function sample(props: Record<string, unknown>, plot: Wire | undefined): { pts: readonly unknown[] } | { zs: readonly unknown[] } {
   const f = props.f;
   if (typeof f !== 'function') throw new FigureError('Fn needs f, a function of x');
   const x = plot?.props.x;
@@ -199,8 +210,8 @@ function sample(props: Record<string, unknown>, plot: Wire | undefined): { pts: 
   }
 }
 
-function surfaceMessage({ reason, at: [a, b], got }: SurfaceError, name: string): string {
-  if (reason === 'coordinates') return `${name} returned a point with ${got} coordinates at (${a}, ${b}); a parametric surface returns [x, y, z]`;
+function surfaceMessage({ reason, at: [a, b], coordinateCount }: SurfaceError, name: string): string {
+  if (reason === 'coordinates') return `${name} returned a point with ${coordinateCount} coordinates at (${a}, ${b}); a parametric surface returns [x, y, z]`;
   if (reason === 'pointAfterNumbers') return `${name} returned a point at (${a}, ${b}) after returning numbers; f returns numbers everywhere for a graph z = f(x, y), or [x, y, z] everywhere for a parametric surface`;
   return `${name} returned a number at (${a}, ${b}) after returning points; f returns [x, y, z] everywhere for a parametric surface, or numbers everywhere for a graph z = f(x, y)`;
 }

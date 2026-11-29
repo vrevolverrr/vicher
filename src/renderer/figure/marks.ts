@@ -5,6 +5,5 @@ export const isColor = (name: unknown): name is Color => (COLORS as readonly unk
 
 export type ColorOf = (name: string | undefined) => string | undefined;
 
-/** States keep a fixed meaning and a mark that is not colour alone: `active` a thick line, `done` a dashed one, `dim` a fade. */
 export const STATES = ['active', 'done', 'dim'] as const;
 export type State = (typeof STATES)[number];

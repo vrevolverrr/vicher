@@ -49,9 +49,11 @@ export function layoutPlot(model: ResolvedModel, width: number, height: number):
   const widest = Math.max(...tickTexts(yTicks(height - margin.top - margin.bottom)).map((text) => text.length));
   margin.left = Math.max(MIN_LEFT_MARGIN, Math.ceil(widest * TICK_CHAR_WIDTH) + TICK_GAP + 4) + (model.yLabel ? Y_TITLE_WIDTH : 0);
   let pw = width - margin.left - margin.right;
-  // A tick label is centred on its tick, so the last one needs room past the plot's right edge.
   const last = xTicks[xTicks.length - 1];
-  if (last !== undefined && last > x0) pw = Math.min(pw, (width - margin.left - (tickTexts(xTicks).at(-1)!.length * TICK_CHAR_WIDTH) / 2) / ((last - x0) / (x1 - x0)));
+  if (last !== undefined && last > x0) {
+    const lastTickHalfWidth = (tickTexts(xTicks).at(-1)!.length * TICK_CHAR_WIDTH) / 2;
+    pw = Math.min(pw, (width - margin.left - lastTickHalfWidth) / ((last - x0) / (x1 - x0)));
+  }
   const labels = cats ? categoryLabels(cats, pw / cats.length) : null;
   if (labels) margin.bottom = labels.tilted ? 62 : 20 + 13 * Math.max(...labels.lines.map((l) => l.length));
   let ph = height - margin.top - margin.bottom;

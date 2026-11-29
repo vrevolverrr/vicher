@@ -14,7 +14,7 @@ describe('sampleSurface', () => {
         return error;
       }
     };
-    expect(thrown(() => [1, 2])).toMatchObject({ reason: 'coordinates', at: [0, 0], got: 2 });
+    expect(thrown(() => [1, 2])).toMatchObject({ reason: 'coordinates', at: [0, 0], coordinateCount: 2 });
     expect(thrown((x) => (x < 1 ? 0 : [0, 0, 0]))).toMatchObject({ reason: 'pointAfterNumbers', at: [1, 0] });
     expect(thrown((x) => (x < 1 ? [0, 0, 0] : 0))).toBeInstanceOf(SurfaceError);
   });

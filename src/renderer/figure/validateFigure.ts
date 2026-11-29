@@ -1,5 +1,5 @@
 import type { Context } from '@/renderer/figure/components/component';
-import { accepts, type Field, type Fields, groupProblem, readFields, textProblem } from '@/renderer/figure/components/field';
+import { accepts, type Field, groupProblem, readFields, textProblem } from '@/renderer/figure/components/field';
 import { BLOCK_NAMES } from '@/renderer/figure/components/names';
 import { type AnyDefinition, DEFINITIONS } from '@/renderer/figure/components/registry';
 import { type FigureData, type FigureNode, ID, LIMITS, type Param, type Step } from '@/renderer/figure/FigureData';
@@ -16,11 +16,10 @@ function fail(path: string, message: string): never {
   throw new Invalid(`${path}: ${message}`);
 }
 
-/** `earlier` is the colours this figure has already shown, so a rerun does not repaint a name. */
-export function validateFigure(raw: unknown, earlier: ReadonlyMap<string, Color> = new Map()): { ok: true; figure: FigureData } | { ok: false; error: string } {
+export function validateFigure(raw: unknown, previousColors: ReadonlyMap<string, Color> = new Map()): { ok: true; figure: FigureData } | { ok: false; error: string } {
   try {
     checkPlain(raw);
-    return { ok: true, figure: readFigure(raw, earlier) };
+    return { ok: true, figure: readFigure(raw, previousColors) };
   } catch (error) {
     if (error instanceof Invalid) return { ok: false, error: error.message };
     throw error;
@@ -31,16 +30,14 @@ function checkPlain(raw: unknown): void {
   let visits = 0;
   let text = 0;
   const stack = new Set<object>();
-  // A finished subtree's cost, so a shared one is counted on every visit without walking it again.
-  const done = new Map<object, { visits: number; text: number; height: number }>();
+  const costOfSubtree = new Map<object, { visits: number; text: number; height: number }>();
   const add = (moreVisits: number, moreText: number): void => {
     visits += moreVisits;
     text += moreText;
     if (visits > LIMITS.cloneVisits) fail('Figure', `more than ${n(LIMITS.cloneVisits)} values; the limit is ${n(LIMITS.cloneVisits)}`);
     if (text > LIMITS.text) fail('Figure', `more than ${LIMITS.text / 1024} KiB of text; the limit is ${LIMITS.text / 1024} KiB`);
   };
-  /** Returns the height of the subtree under `value`. */
-  const visit = (value: unknown, depth: number): number => {
+  const subtreeHeight = (value: unknown, depth: number): number => {
     if (typeof value !== 'object' || value === null) {
       if (typeof value === 'number' && !Number.isFinite(value)) fail('Figure', `a number is ${value}; numbers must be finite`);
       if (value !== null && value !== undefined && typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') fail('Figure', `a ${typeof value} cannot be drawn`);
@@ -48,7 +45,7 @@ function checkPlain(raw: unknown): void {
       return 0;
     }
     if (stack.has(value)) fail('Figure', 'the data holds a cycle');
-    const seen = done.get(value);
+    const seen = costOfSubtree.get(value);
     if (seen) {
       add(seen.visits, seen.text);
       if (depth + seen.height > LIMITS.cloneDepth) fail('Figure', `data nested deeper than ${LIMITS.cloneDepth} levels`);
@@ -66,12 +63,12 @@ function checkPlain(raw: unknown): void {
     add(1, 0);
     stack.add(value);
     let height = 0;
-    for (const key of Object.keys(value)) height = Math.max(height, 1 + visit((value as Record<string, unknown>)[key], depth + 1));
+    for (const key of Object.keys(value)) height = Math.max(height, 1 + subtreeHeight((value as Record<string, unknown>)[key], depth + 1));
     stack.delete(value);
-    done.set(value, { visits: visits - before.visits, text: text - before.text, height });
+    costOfSubtree.set(value, { visits: visits - before.visits, text: text - before.text, height });
     return height;
   };
-  visit(raw, 0);
+  subtreeHeight(raw, 0);
 }
 
 function onlyKeys(object: Plain, allowed: readonly string[], path: string, what: string): void {
@@ -97,24 +94,23 @@ function readLegend(raw: unknown): ReadonlyMap<string, Color> {
   return legend;
 }
 
-/** Every name's colour for the whole figure: the legend's, then the one `earlier` gave it if still free, then the free colours in first-seen order, those never shown first. */
-function colorsOf(legend: ReadonlyMap<string, Color>, groups: ReadonlySet<string>, earlier: ReadonlyMap<string, Color>): ReadonlyMap<string, Color> {
+function colorsOf(legend: ReadonlyMap<string, Color>, groups: ReadonlySet<string>, previousColors: ReadonlyMap<string, Color>): ReadonlyMap<string, Color> {
   const names = new Set([...legend.keys(), ...groups]);
   if (names.size > LIMITS.groups) fail('Figure', `${over(names.size, 'groups', LIMITS.groups)}: ${[...names].join(', ')}`);
   const colors = new Map(legend);
   const unpinned = [...groups].filter((name) => !legend.has(name));
   for (const name of unpinned) {
-    const color = earlier.get(name);
+    const color = previousColors.get(name);
     if (color && ![...colors.values()].includes(color)) colors.set(name, color);
   }
   // A colour an absent name showed stays its own while any other is left, so the name keeps it when it comes back.
-  const shown = new Set(earlier.values());
+  const shown = new Set(previousColors.values());
   const free = COLORS.filter((color) => ![...colors.values()].includes(color)).sort((a, b) => Number(shown.has(a)) - Number(shown.has(b)));
   for (const name of unpinned) if (!colors.has(name)) colors.set(name, free.shift()!);
   return colors;
 }
 
-function readFigure(raw: unknown, earlier: ReadonlyMap<string, Color>): FigureData {
+function readFigure(raw: unknown, previousColors: ReadonlyMap<string, Color>): FigureData {
   if (!isObject(raw)) fail('Figure', 'the program returned no figure');
   onlyKeys(raw, ['params', 'title', 'legend', 'frames'], 'Figure', 'a figure');
   const frames = own(raw, 'frames');
@@ -125,46 +121,43 @@ function readFigure(raw: unknown, earlier: ReadonlyMap<string, Color>): FigureDa
   const steps = frames.map((frame, i) => readStep(frame, i, frames.length, figure));
   return {
     ...(title === undefined || title === null || title === '' ? {} : { title: plainString(title, 'Figure', 'title') }),
-    colors: colorsOf(readLegend(own(raw, 'legend')), figure.groups, earlier),
-    key: keyedGroups(figure.groups, steps),
-    strokes: strokeGroups(steps),
+    colors: colorsOf(readLegend(own(raw, 'legend')), figure.groups, previousColors),
+    key: groupsNeedingKey(figure.groups, steps),
+    strokes: lineOnlyGroups(steps),
     params: readParams(own(raw, 'params')),
     steps,
   };
 }
 
-/** The groups the key lists: not one used only in Plots whose own legend names it, which would say it twice. */
-function keyedGroups(groups: ReadonlySet<string>, steps: readonly Step[]): string[] {
-  const unnamed = new Set<string>();
+function groupsNeedingKey(groups: ReadonlySet<string>, steps: readonly Step[]): string[] {
+  const needsKey = new Set<string>();
   const visit = (node: { type: string; group?: string; groups?: ReadonlyMap<string, string>; children?: readonly unknown[] }): void => {
     const children = (node.children ?? []) as (typeof node & { label?: unknown })[];
     if (node.type === 'Plot') {
       const named = new Set(children.filter((layer) => layer.label !== undefined && LEGEND_LAYERS.has(layer.type)).map((layer) => layer.group));
-      for (const { group } of children) if (group !== undefined && !named.has(group)) unnamed.add(group);
+      for (const { group } of children) if (group !== undefined && !named.has(group)) needsKey.add(group);
       return;
     }
-    if (node.group !== undefined) unnamed.add(node.group);
-    for (const name of node.groups?.values() ?? []) unnamed.add(name);
+    if (node.group !== undefined) needsKey.add(node.group);
+    for (const name of node.groups?.values() ?? []) needsKey.add(name);
     children.forEach(visit);
   };
   for (const step of steps) visit(step.root);
-  return [...groups].filter((name) => unnamed.has(name));
+  return [...groups].filter((name) => needsKey.has(name));
 }
 
-/** Elements drawn as a line with no inside; an open `Shape` is one too. */
-const STROKES = new Set(['Segment', 'Vector', 'Circle', 'Fn', 'Angle', 'RightAngle', 'Tick', 'Dimension', 'Arrow']);
+const LINE_ELEMENTS = new Set(['Segment', 'Vector', 'Circle', 'Fn', 'Angle', 'RightAngle', 'Tick', 'Dimension', 'Arrow']);
 
-/** The groups every use of which is a line: a Graph's edges, and the layers and links that have no inside. Only a Diagram fills a closed `Shape`. */
-function strokeGroups(steps: readonly Step[]): Set<string> {
-  const strokes = new Set<string>();
+function lineOnlyGroups(steps: readonly Step[]): Set<string> {
+  const lines = new Set<string>();
   const boxes = new Set<string>();
-  const visit = (node: { type: string; group?: string; closed?: boolean; groups?: ReadonlyMap<string, string>; edges?: readonly { id?: string }[]; children?: readonly unknown[] }, filled = false): void => {
-    if (node.group !== undefined) (STROKES.has(node.type) || (node.type === 'Shape' && !(filled && node.closed)) ? strokes : boxes).add(node.group);
-    for (const [id, name] of node.groups ?? []) (node.edges?.some((edge) => edge.id === id) ? strokes : boxes).add(name);
+  const visit = (node: { type: string; group?: string; closed?: boolean; groups?: ReadonlyMap<string, string>; edges?: readonly { id?: string }[]; children?: readonly unknown[] }, inDiagram = false): void => {
+    if (node.group !== undefined) (LINE_ELEMENTS.has(node.type) || (node.type === 'Shape' && !(inDiagram && node.closed)) ? lines : boxes).add(node.group);
+    for (const [id, name] of node.groups ?? []) (node.edges?.some((edge) => edge.id === id) ? lines : boxes).add(name);
     (node.children as (typeof node)[] | undefined)?.forEach((child) => visit(child, node.type === 'Diagram'));
   };
   for (const step of steps) visit(step.root);
-  return new Set([...strokes].filter((name) => !boxes.has(name)));
+  return new Set([...lines].filter((name) => !boxes.has(name)));
 }
 
 function plainString(value: unknown, path: string, what: string): string {
@@ -275,7 +268,7 @@ function claim(id: unknown, path: string, scope: StepScope): string {
   return id;
 }
 
-const OUTSIDE: Context = { dimension: 2, why: 'a figure is 2D outside a 3D Plot' };
+const OUTSIDE: Context = { dimension: 2, dimensionReason: 'a figure is 2D outside a 3D Plot' };
 
 const PROPS = new Map([...DEFINITIONS.values()].map((definition) => [definition.name, [...new Set([...Object.keys(definition.fields ?? {}), ...Object.values(definition.variants ?? {}).flatMap((variant) => Object.keys(variant.fields))])]]));
 
@@ -307,31 +300,30 @@ function readElement(raw: unknown, parent: string, depth: number, container: Any
     const homes = `${type} goes only inside a ${HOMES.get(type)!.join(' or a ')}`;
     fail(path, container ? `${type} cannot go inside a ${container.name}; ${homes}` : `${type} is a layer: ${homes}`);
   }
-  if (children.length && !definition.children && !definition.textChildren) fail(path, `${type} takes no children`);
+  if (children.length && !definition.children && !definition.textChildrenProp) fail(path, `${type} takes no children`);
 
   const inner = definition.context?.({ props, children }) ?? context;
   const variants = Object.entries(definition.variants ?? {});
   const variant = variants.find(([, candidate]) => candidate.dimension === inner.dimension);
-  if (variants.length && !variant) fail(path, `${type} is ${variants.map(([, candidate]) => candidate.dimension).join(' or ')}D only; ${inner.why}`);
+  if (variants.length && !variant) fail(path, `${type} is ${variants.map(([, candidate]) => candidate.dimension).join(' or ')}D only; ${inner.dimensionReason}`);
   const fields = variant ? variant[1].fields : definition.fields ?? {};
   if (variant) onlyKeys(props, Object.keys(fields), path, `${type} here`);
   const given = definition.markedItems ? liftItemMarks(props, definition.markedItems) : props;
-  const read = readFields(fields, definition.textChildren ? withTextChildren(given, children, definition.textChildren, path) : given);
+  const read = readFields(fields, definition.textChildrenProp ? withTextChildren(given, children, definition.textChildrenProp, path) : given);
   if (!read.ok) fail(path, `${read.prop} ${read.message}`);
   const node: Node = { type: variant ? variant[0] : type, ...read.value };
 
   for (const key of Object.keys(fields)) walk(fields[key], node[key], key, path, context, scope);
-  for (const id of definition.ids?.(node) ?? []) claim(id, path, scope);
+  for (const id of definition.extraIds?.(node) ?? []) claim(id, path, scope);
   if (definition.children) {
-    // Bare text where a Text may go is a paragraph.
     const prose = definition.children.includes('Text');
-    node.children = children.map((child) => readElement(prose && (typeof child === 'string' || typeof child === 'number') ? { type: 'Text', props: { text: child }, children: [] } : child, path, depth + 1, definition, inner, scope));
+    node.children = children.map((child) => readElement(prose ? bareTextAsText(child) : child, path, depth + 1, definition, inner, scope));
   }
   definition.check?.(node, { context: inner, fail: (message) => fail(path, message) });
   return node;
 }
 
-/** `props` with each item's group and state moved to the element's maps, which win. An item with no id has no key, so it keeps them and is refused. */
+/** An item with no id keeps its group and state, which its own fields then refuse. */
 function liftItemMarks(props: Plain, lists: readonly string[]): Plain {
   const groups: Plain = {};
   const states: Plain = {};
@@ -352,15 +344,15 @@ function liftItemMarks(props: Plain, lists: readonly string[]): Plain {
   return { ...props, ...lifted, ...maps };
 }
 
-/** `<Text>...</Text>`: text children read as the prop `key`. */
+const bareTextAsText = (child: unknown): unknown => (typeof child === 'string' || typeof child === 'number' ? { type: 'Text', props: { text: child }, children: [] } : child);
+
 function withTextChildren(props: Plain, children: unknown[], key: string, path: string): Plain {
   if (!children.length) return props;
   if (own(props, key) !== undefined && own(props, key) !== null) fail(path, `give its ${key} as a prop or as children, not both`);
   const joined = children.map((child) => (typeof child === 'number' ? formatFigure(child) : typeof child === 'string' ? child : fail(path, `${key} children must be text`))).join('');
-  return { ...Object.fromEntries(Object.keys(props).map((name) => [name, props[name]])), [key]: joined };
+  return { ...props, [key]: joined };
 }
 
-/** The step pass over one read field: ids and anchors join the step, targets and group and state keys wait for its end, points match the drawing. */
 function walk(field: Field, value: unknown, key: string, path: string, context: Context, scope: StepScope): void {
   if (value === undefined || value === null) return;
   switch (field.kind) {
@@ -368,7 +360,7 @@ function walk(field: Field, value: unknown, key: string, path: string, context: 
       if (typeof value === 'string') claim(value, path, scope);
       return;
     case 'text':
-      if (typeof value === 'string' && !field.copy) for (const tex of texIn(value)) anchors(texAnchors(tex), path, scope);
+      if (typeof value === 'string' && !field.anchorsClaimedElsewhere) for (const tex of texIn(value)) anchors(texAnchors(tex), path, scope);
       return;
     case 'tex':
       if (typeof value === 'string') anchors(texAnchors(value), path, scope);
@@ -392,20 +384,20 @@ function walk(field: Field, value: unknown, key: string, path: string, context: 
       return;
     case 'point': {
       const size = context.dimension === 3 ? 3 : 2;
-      if (Array.isArray(value) && value.length !== size) fail(path, `${key} holds a point with ${value.length} coordinates; ${context.why}, so every point is ${size === 3 ? '[x, y, z]' : '[x, y]'}`);
+      if (Array.isArray(value) && value.length !== size) fail(path, `${key} holds a point with ${value.length} coordinates; ${context.dimensionReason}, so every point is ${size === 3 ? '[x, y, z]' : '[x, y]'}`);
       return;
     }
     case 'optional':
-      walk(field.of!, value, key, path, context, scope);
+      walk(field.of, value, key, path, context, scope);
       return;
     case 'list':
-      if (Array.isArray(value)) for (const item of value) walk(field.of!, item, key, path, context, scope);
+      if (Array.isArray(value)) for (const item of value) walk(field.of, item, key, path, context, scope);
       return;
     case 'object':
-      if (isObject(value)) for (const name of Object.keys(field.shape!)) walk((field.shape as Fields)[name], own(value, name), key, path, context, scope);
+      if (isObject(value)) for (const name of Object.keys(field.shape)) walk(field.shape[name], own(value, name), key, path, context, scope);
       return;
     case 'either':
-      for (const option of field.options!) {
+      for (const option of field.options) {
         if (!accepts(option, value)) continue;
         walk(option, value, key, path, context, scope);
         return;

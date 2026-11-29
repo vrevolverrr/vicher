@@ -1,17 +1,15 @@
 import { angleMark, dimensionMark, rightAngleMark, tickMarks } from '@/renderer/figure/packages/diagram/marks';
 import { bounds, type Extent, pointsOf, type Room, widen } from '@/renderer/figure/packages/diagram/diagramExtent';
 import type { DiagramLayer, FigureNode, Point } from '@/renderer/figure/FigureData';
-import { type LabelBox, placeLabels } from '@/renderer/figure/placeLabels';
+import { CROSSING_MARGIN, type LabelBox, placeLabels } from '@/renderer/figure/placeLabels';
 
 type Diagram = Extract<FigureNode, { type: 'Diagram' }>;
 
 const PAD = 10;
 const MAX_HEIGHT = 260;
 const CHAR_WIDTH = 7.5;
-/** More than the 2 px margin `placeLabels` counts a line crossing within. */
-const LABEL_GAP = 3;
-/** Past this many dots labels ignore them, since placing against a cloud costs more than it saves. */
-const LABEL_AVOIDS_DOTS = 256;
+const LABEL_GAP = CROSSING_MARGIN + 1;
+const MAX_DOTS_LABELS_AVOID = 256;
 
 type Marked = { group?: string | undefined; state?: string | undefined };
 
@@ -32,11 +30,8 @@ export const estimateLabel = (text: string): LabelSize => ({ width: text.length 
 
 export const labelOf = (layer: DiagramLayer): string | undefined => (layer.type === 'Label' ? layer.text : 'label' in layer ? layer.label : undefined);
 
-/**
- * Lays out a Diagram showing `extent` within `available` pixels of width, y upwards, scaled to fit, with each label at
- * `sizes`. It keeps at least the room `keep`, so every step of a figure can share the most any step needs.
- */
-export function layoutDiagram(diagram: Diagram, extent: Extent, available: number, sizes: ReadonlyMap<DiagramLayer, LabelSize>, keep?: Room): DiagramLayout {
+/** Lays out `extent` within `available` pixels of width, with data y pointing up. */
+export function layoutDiagram(diagram: Diagram, extent: Extent, available: number, sizes: ReadonlyMap<DiagramLayer, LabelSize>, sharedRoom?: Room): DiagramLayout {
   const [x0, y0, x1, y1] = extent;
   available = Math.max(160, available) - 2 * PAD;
   const scale = Math.min(available / (x1 - x0), (MAX_HEIGHT - 2 * PAD) / (y1 - y0));
@@ -83,8 +78,7 @@ export function layoutDiagram(diagram: Diagram, extent: Extent, available: numbe
       }
       case 'Vector':
       case 'Segment':
-        // A vector of no length has no direction, so it draws no head; its label still says "0 m/s".
-        if (layer.type === 'Segment' || layer.from[0] !== layer.to[0] || layer.from[1] !== layer.to[1]) polyline([layer.from, layer.to], marked, layer.type === 'Vector' ? { arrow: true, className: 'is-vector' } : {});
+        if (layer.type === 'Segment' || hasLength(layer.from, layer.to)) polyline([layer.from, layer.to], marked, layer.type === 'Vector' ? { arrow: true, className: 'is-vector' } : {});
         label([(layer.from[0] + layer.to[0]) / 2, (layer.from[1] + layer.to[1]) / 2], layer);
         break;
       case 'Points':
@@ -100,7 +94,7 @@ export function layoutDiagram(diagram: Diagram, extent: Extent, available: numbe
         break;
       case 'Angle': {
         const size = sizes.get(layer);
-        const arc = angleMark(layer.at, layer.from, layer.to, units(22), size ? [units(size.width / 2), units(size.height / 2)] : undefined, units(LABEL_GAP));
+        const arc = angleMark(layer.at, layer.from, layer.to, units(22), { labelHalfSize: size ? [units(size.width / 2), units(size.height / 2)] : undefined, labelGap: units(LABEL_GAP) });
         const points = Array.from({ length: 25 }, (_, i): Point => {
           const t = ((arc.start + ((arc.end - arc.start) * i) / 24) * Math.PI) / 180;
           return [layer.at[0] + arc.radius * Math.cos(t), layer.at[1] + arc.radius * Math.sin(t)];
@@ -116,10 +110,7 @@ export function layoutDiagram(diagram: Diagram, extent: Extent, available: numbe
         for (const tick of tickMarks(layer.on[0], layer.on[1], layer.n ?? 1, units(10), units(4))) polyline(tick, marked);
         break;
       case 'Dimension': {
-        // Offset away from the rest of the drawing, so the measure never lies across it.
-        const [dx, dy] = [layer.to[0] - layer.from[0], layer.to[1] - layer.from[1]];
-        const side = -dy * (centre[0] - (layer.from[0] + layer.to[0]) / 2) + dx * (centre[1] - (layer.from[1] + layer.to[1]) / 2) > 0 ? -1 : 1;
-        const dimension = dimensionMark(layer.from, layer.to, side * units(16));
+        const dimension = dimensionMark(layer.from, layer.to, sideAwayFrom(centre, layer.from, layer.to) * units(16));
         polyline(dimension.line, marked, { className: 'is-dimension' });
         for (const bar of dimension.bars) polyline(bar, marked, { className: 'is-dimension' });
         label(dimension.label, layer, true);
@@ -128,24 +119,35 @@ export function layoutDiagram(diagram: Diagram, extent: Extent, available: numbe
     }
   }
 
-  // A mark drawn at a pixel offset from its points (a Dimension's line and bars) can reach past the border; the drawing grows to hold it.
-  const [lx0, ly0, lx1, ly1] = bounds(lines.flat());
-  const left = Math.max(0, PAD - Math.min(PAD, lx0));
-  const top = Math.max(0, PAD - Math.min(PAD, ly0));
-  const right = Math.max(0, Math.max(width - PAD, lx1) - width + PAD);
-  const bottom = Math.max(0, Math.max(height - PAD, ly1) - height + PAD);
+  const { left, top, right, bottom } = overhangOf(lines, width, height);
   const outer = { x0: -left, y0: -top, x1: width + right, y1: height + bottom };
-  // A label pushed past the top or bottom (one on a line along the edge) grows the drawing instead of covering the line.
-  const spare = Math.max(0, ...labels.map((item) => item.height)) + LABEL_GAP * 2;
+  const labelOverflow = Math.max(0, ...labels.map((item) => item.height)) + LABEL_GAP * 2;
   const dots = marks.flatMap((mark) => (mark.shape === 'circle' && (mark.className === 'is-point' || mark.className === 'is-ring') ? [{ x0: mark.cx - mark.r - 1, y0: mark.cy - mark.r - 1, x1: mark.cx + mark.r + 1, y1: mark.cy + mark.r + 1 }] : []));
-  const placed = placeLabels(labels, { ...outer, y0: outer.y0 - spare, y1: outer.y1 + spare }, lines, dots.length > LABEL_AVOIDS_DOTS ? [] : dots);
+  const placed = placeLabels(labels, { ...outer, y0: outer.y0 - labelOverflow, y1: outer.y1 + labelOverflow }, lines, dots.length > MAX_DOTS_LABELS_AVOID ? [] : dots);
   const needed: Room = {
     left: Math.max(left, -Math.min(0, ...placed.map((at) => at.x))),
     right: Math.max(right, Math.max(width, ...placed.map((at, i) => at.x + labels[i].width)) - width),
     top: Math.max(top, -Math.min(0, ...placed.map((at) => at.y))),
     bottom: Math.max(bottom, Math.max(height, ...placed.map((at, i) => at.y + labels[i].height)) - height),
   };
-  const room = widen(needed, keep);
+  const room = widen(needed, sharedRoom);
   const frame = { x0: -room.left, y0: -room.top, x1: width + room.right, y1: height + room.bottom };
   return { marks, labels: placed.map((at, i) => ({ layer: labels[i].layer, x: at.x - frame.x0, y: at.y - frame.y0 })), frame, needed };
+}
+
+const hasLength = (from: Point, to: Point): boolean => from[0] !== to[0] || from[1] !== to[1];
+
+function sideAwayFrom(centre: Point, from: Point, to: Point): -1 | 1 {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  return -dy * (centre[0] - (from[0] + to[0]) / 2) + dx * (centre[1] - (from[1] + to[1]) / 2) > 0 ? -1 : 1;
+}
+
+function overhangOf(lines: readonly (readonly [number, number])[][], width: number, height: number): Room {
+  const [x0, y0, x1, y1] = bounds(lines.flat());
+  return {
+    left: Math.max(0, PAD - Math.min(PAD, x0)),
+    top: Math.max(0, PAD - Math.min(PAD, y0)),
+    right: Math.max(0, Math.max(width - PAD, x1) - width + PAD),
+    bottom: Math.max(0, Math.max(height - PAD, y1) - height + PAD),
+  };
 }

@@ -4,10 +4,9 @@ export { field, keyedMarks, marks } from '@/renderer/figure/components/field';
 
 export type Dimension = 2 | 3;
 
-/** What a container sets for its children before they are read: a drawing's dimension, and why, for messages. */
 export interface Context {
   dimension: Dimension;
-  why: string;
+  dimensionReason: string;
 }
 
 export type Child = { readonly type: string; readonly id?: string } & Readonly<Record<string, unknown>>;
@@ -35,12 +34,10 @@ export interface Definition<Name extends string = string, F extends Fields = Fie
   readonly children?: C;
   /** Props listing items a model tends to mark one by one; a `group` or `state` on an item is read as if in the element's `groups` or `states`. */
   readonly markedItems?: readonly string[];
-  /** The prop its text children are read into, as `<Text>...</Text>` is. */
-  readonly textChildren?: keyof F & string;
+  readonly textChildrenProp?: keyof F & string;
   context?(raw: { props: Readonly<Record<string, unknown>>; children: readonly unknown[] }): Context;
   check?(node: CheckNode<Name, F, V, C>, ctx: CheckContext): void;
-  /** Ids it owns besides its `field.id()` values, such as a Table's cells. */
-  ids?(node: CheckNode<Name, F, V, C>): readonly string[];
+  extraIds?(node: CheckNode<Name, F, V, C>): readonly string[];
   /** Ids a `Pointer` marks beside this element; the view keeps a lane for them over every step. */
   pointable?(node: CheckNode<Name, F, V, C>): readonly string[];
 }

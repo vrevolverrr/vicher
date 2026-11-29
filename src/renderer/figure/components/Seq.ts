@@ -10,7 +10,7 @@ export const Seq = component({
     title: field.optional(field.text()),
     items: field.list(field.object({ id: field.id(), label: field.text() }), { max: LIMITS.seqItems }),
     index: field.optional(field.either(field.boolean(), field.list(field.text(), { max: LIMITS.seqItems }), 'must be true or a list of labels'))
-      .doc('`index` shows 0, 1, 2… above the cells, or an array of labels.'),
+      .withPromptNote('`index` shows 0, 1, 2… above the cells, or an array of labels.'),
     ...keyedMarks,
   },
   pointable: (seq) => seq.items.map((item) => item.id),

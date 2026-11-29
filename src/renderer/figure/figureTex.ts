@@ -2,8 +2,7 @@ import { type Color, COLORS, isColor } from '@/renderer/figure/marks';
 
 export type Rgb = readonly [number, number, number];
 
-// Every span any renderer might typeset as maths: the checks and the sanitising run on these, so they fail closed.
-const MATH = /(?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?:[^$\n\\]|\\.)+?\$/g;
+const ANY_MATH_SPAN = /(?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?:[^$\n\\]|\\.)+?\$/g;
 /**
  * Inline maths as Obsidian reads it (Pandoc's rule): no space just inside either `$`, and no digit right after the closing
  * one, so prices stay text. Only for deciding what Vicher typesets itself, never for a check.
@@ -16,7 +15,7 @@ const DIMENSION = /^\s*-?[\d.]+\s*(?:px|em|ex|pt|mu|cm|mm|in|pc)?\s*$/;
 const COLOR_LIST = COLORS.join(', ');
 
 /** Applies `inMath` to each `$…$` and `$$…$$` of Markdown, delimiters included, and `outside` to the text between. */
-export function mapMath(markdown: string, inMath: (math: string) => string, outside: (text: string) => string = (text) => text, pattern = MATH): string {
+export function mapMath(markdown: string, inMath: (math: string) => string, outside: (text: string) => string = (text) => text, pattern = ANY_MATH_SPAN): string {
   let out = '';
   let at = 0;
   for (const match of markdown.matchAll(pattern)) {
@@ -27,7 +26,7 @@ export function mapMath(markdown: string, inMath: (math: string) => string, outs
 }
 
 export function texIn(markdown: string): string[] {
-  return [...markdown.matchAll(MATH)].map((match) => match[0]);
+  return [...markdown.matchAll(ANY_MATH_SPAN)].map((match) => match[0]);
 }
 
 export function texAnchors(tex: string): string[] {

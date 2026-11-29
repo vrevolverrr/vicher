@@ -21,20 +21,17 @@ export interface PlotModel {
   layers: Layer[];
 }
 
-/**
- * A sampled curve that leaves the box through one edge and comes back through the other with a change of sign, as
- * `tan` and `1/x` do at an asymptote, gets a break there instead of a vertical line. A jump that stays in the box is kept.
- */
-export function breakJumps(points: readonly Point[], [y0, y1]: readonly [number, number]): Point[] {
+/** Leaves the box through one edge and comes back through the other with a change of sign, as `tan` and `1/x` do. */
+const crossesAsymptote = (a: number, b: number, [y0, y1]: readonly [number, number]): boolean =>
+  (a > y1 || a < y0 || b > y1 || b < y0) && Math.sign(a) !== Math.sign(b) && Math.abs(b - a) > y1 - y0;
+
+export function breakJumps(points: readonly Point[], box: readonly [number, number]): Point[] {
   const out: Point[] = [];
   points.forEach((point, i) => {
     const before = points[i - 1];
     const a = before?.[1];
     const b = point[1];
-    if (a !== undefined && a !== null && b !== null) {
-      const outside = a > y1 || a < y0 || b > y1 || b < y0;
-      if (outside && Math.sign(a) !== Math.sign(b) && Math.abs(b - a) > y1 - y0) out.push([(before[0] + point[0]) / 2, null]);
-    }
+    if (a !== undefined && a !== null && b !== null && crossesAsymptote(a, b, box)) out.push([(before[0] + point[0]) / 2, null]);
     out.push(point);
   });
   return out;

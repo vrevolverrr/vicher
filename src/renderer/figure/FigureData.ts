@@ -14,8 +14,6 @@ export const LIMITS = {
 export type Point = readonly [number, number];
 export type Point3 = readonly [number, number, number];
 export type Range = readonly [number, number];
-/** A table cell, a Seq label or any other shown value: Markdown, numbers formatted when read. */
-export type Text = string;
 
 export type Param =
   | { kind: 'slider'; key: string; label: string; min: number; max: number; step: number; value: number; unit?: string }

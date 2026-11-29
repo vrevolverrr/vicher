@@ -16,8 +16,8 @@ export function niceTicks(low: number, high: number, count: number): number[] {
 }
 
 const MAX_TICKS = 100;
-/** Rounds away floating-point noise, keeping 12 significant digits so a tiny range (1e-12) keeps its size. */
-const round = (value: number): number => +value.toPrecision(12);
+const SIGNIFICANT_DIGITS = 12;
+const round = (value: number): number => +value.toPrecision(SIGNIFICANT_DIGITS);
 
 export function niceDomain(low: number, high: number): [number, number] {
   if (high === low) {
@@ -63,11 +63,13 @@ export function barSteps(values: readonly (number | null)[], mode: 'bars' | 'wat
 }
 
 export const minus = (text: string): string => text.replaceAll('-', '−');
-/** An axis's ticks as shown: all in K when any reaches 10000, and below 0.001 in significant digits, which fixed decimals would round to 0. */
+const THOUSANDS_FROM = 10000;
+const TINY_TICK = 1e-3;
+
 export function tickTexts(ticks: readonly number[]): string[] {
-  const thousands = ticks.some((v) => Math.abs(v) >= 10000);
+  const thousands = ticks.some((v) => Math.abs(v) >= THOUSANDS_FROM);
   return ticks.map((v) => {
     if (thousands && v !== 0) return `${minus(String(+(v / 1000).toFixed(1)))}K`;
-    return minus(String(v !== 0 && Math.abs(v) < 1e-3 ? +v.toPrecision(3) : +v.toFixed(4)));
+    return minus(String(v !== 0 && Math.abs(v) < TINY_TICK ? +v.toPrecision(3) : +v.toFixed(4)));
   });
 }

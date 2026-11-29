@@ -1,5 +1,7 @@
 import { component, field, marks } from '@/renderer/figure/components/component';
 import { LIMITS, type Point3 } from '@/renderer/figure/FigureData';
+import type { FnSample } from '@/renderer/figure/packages/plot/sampleFn';
+import type { SurfaceGrid } from '@/renderer/figure/packages/plot3/Plot3Model';
 
 const SURFACE_SAMPLES = (LIMITS.surfaceCells + 1) ** 2;
 const PARAMETRIC = 'only for a parametric surface, f={(u, v) => [x, y, z]}';
@@ -15,26 +17,24 @@ export const Fn = component({
     '`from` and `to` narrow x; any other domain (a disk, y ≥ 0, a cut-away sphere) returns `NaN` outside it, which leaves a hole. Surfaces are shaded by height, in the colour of their group when they have one, and cut at the box. A surface takes only the state `dim`: show progress on a line, a point or a `Node`; paths, points and vectors are drawn over them. A point meant to lie on a surface uses the same function: `[x, y, f(x, y)]`. Give a surface the state `dim` when a path or point on it is the subject.',
   ],
   variants: {
-    /** `pts` are the worker's samples of `f`; `y` is null where `f` was not finite. */
     Fn: {
       dimension: 2,
       fields: {
         id: field.optional(field.id()),
-        pts: field.sampled<readonly (readonly [number, number | null])[]>((value) => Array.isArray(value) && value.length <= LIMITS.fnSamples && value.every(isSample), 'must be samples [x, y]'),
-        u: field.unused(`is ${PARAMETRIC}`),
-        v: field.unused(`is ${PARAMETRIC}`),
+        pts: field.sampled<readonly FnSample[]>((value) => Array.isArray(value) && value.length <= LIMITS.fnSamples && value.every(isSample), 'must be samples [x, y]'),
+        u: field.refused(`is ${PARAMETRIC}`),
+        v: field.refused(`is ${PARAMETRIC}`),
         from: field.optional(field.number()),
         to: field.optional(field.number()),
         ...labelled,
       },
     },
-    /** A graph z = f(x, y) sent as `zs`, or a parametric surface sent as `pts`; `surfaceCells + 1` samples a side, row-major, null where `f` was not finite. */
     Surface: {
       dimension: 3,
       fields: {
         id: field.optional(field.id()),
-        zs: field.optional(field.sampled<readonly (number | null)[]>(Array.isArray, 'must be samples')),
-        pts: field.optional(field.sampled<readonly (Point3 | null)[]>(Array.isArray, 'must be samples')),
+        zs: field.optional(field.sampled<SurfaceGrid<number>>(Array.isArray, 'must be samples')),
+        pts: field.optional(field.sampled<SurfaceGrid<Point3>>(Array.isArray, 'must be samples')),
         u: field.optional(field.range()),
         v: field.optional(field.range()),
         from: field.optional(field.number()),
@@ -56,7 +56,7 @@ export const Fn = component({
       return;
     }
     const pts = (fn.pts ?? []) as readonly unknown[];
-    if (!pts.some((p) => Array.isArray(p) && p.length === 3)) fail(`this Fn is a curve, f={x => ...}; ${context.why}, and an Fn in a 3D Plot is a surface, f={(x, y) => z} or f={(u, v) => [x, y, z]}`);
+    if (!pts.some((p) => Array.isArray(p) && p.length === 3)) fail(`this Fn is a curve, f={x => ...}; ${context.dimensionReason}, and an Fn in a 3D Plot is a surface, f={(x, y) => z} or f={(u, v) => [x, y, z]}`);
     if (fn.u === undefined || fn.v === undefined) fail('a parametric surface, f={(u, v) => [x, y, z]}, needs u={[lo, hi]} and v={[lo, hi]}');
     if (fn.from !== undefined || fn.to !== undefined) fail('from and to narrow x, which a parametric surface does not take; return NaN outside its domain instead');
     samples(pts, (p) => Array.isArray(p) && p.length === 3 && p.every((c) => typeof c === 'number'), 'points [x, y, z]');

@@ -41,15 +41,10 @@ export const widen = (a: Room, b: Room = a): Room => ({
   bottom: Math.max(a.bottom, b.bottom),
 });
 
-/**
- * What a Diagram shows, as [x0, y0, x1, y1]: what it drew, or the model's width and height when it drew nothing.
- * `keep` is an extent to keep, so a redraw stays anchored.
- */
-export function diagramExtent(diagram: Diagram, keep?: Extent): Extent {
+export function diagramExtent(diagram: Diagram, atLeast?: Extent): Extent {
   const points = diagram.children.flatMap(pointsOf);
   const [x0, y0, x1, y1] = points.length ? bounds(points) : [0, 0, diagram.width, diagram.height];
-  // A single point has no size to scale to, so it gets a unit around it.
-  const pad = x1 > x0 || y1 > y0 ? 0 : 1;
-  const own: Extent = [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
-  return keep ? [Math.min(own[0], keep[0]), Math.min(own[1], keep[1]), Math.max(own[2], keep[2]), Math.max(own[3], keep[3])] : own;
+  const degeneratePad = x1 > x0 || y1 > y0 ? 0 : 1;
+  const own: Extent = [x0 - degeneratePad, y0 - degeneratePad, x1 + degeneratePad, y1 + degeneratePad];
+  return atLeast ? [Math.min(own[0], atLeast[0]), Math.min(own[1], atLeast[1]), Math.max(own[2], atLeast[2]), Math.max(own[3], atLeast[3])] : own;
 }

@@ -31,15 +31,15 @@ export interface Scene3 {
 
 /** A face in box coordinates: each axis runs over `[-L/2, L/2]` for its side length L. */
 export interface MeshFace { v: Point3[]; centroid: Point3; fill: string; dim: boolean }
-/** `grid`, for a Plot whose one surface is a graph, holds each cell's face (row-major, -1 for a hole), so faces paint in grid order. */
-export interface Mesh { faces: MeshFace[]; grid: { n: number; cells: Int32Array } | null }
+/** Each cell's face, row-major, when the Plot's one surface is a graph. */
+export interface Mesh { faces: MeshFace[]; heightField: { n: number; cells: Int32Array } | null }
+const NO_FACE = -1;
 
 const MARGIN = { side: 56, top: 12, bottom: 28 };
 const Z_SIDE = 0.75;
 const TICK_PX = 12;
 const TITLE_PX = 13;
-/** A z title wider than this, about four characters, runs up its edge, where the height has room for it. */
-const Z_UPRIGHT = 32;
+const Z_TITLE_UPRIGHT_ABOVE_PX = 32;
 const CIRCLE_POINTS = 96;
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
@@ -57,24 +57,22 @@ function toBox(model: Plot3Model): (p: Point3) => Point3 {
   return (p) => [0, 1, 2].map((k) => ((p[k] - ranges[k][0]) / (ranges[k][1] - ranges[k][0]) - 0.5) * L[k]) as unknown as Point3;
 }
 
-/** The direction the viewer looks in, in box coordinates; a larger dot product with it is farther away. */
+const depthOf = (p: Point3, forward: Point3): number => p[0] * forward[0] + p[1] * forward[1] + p[2] * forward[2];
+
 function forward({ azimuth, elevation }: View): Point3 {
   const a = rad(azimuth);
   const e = rad(elevation);
   return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), -Math.sin(e)];
 }
 
-/**
- * Box coordinates to screen pixels: orthographic, z up, turned by the azimuth and tilted by the elevation. The scale fits
- * the box at every angle, so turning it never zooms.
- */
+/** Orthographic, z up. The scale fits the box at every angle, so turning it never zooms. */
 export function projection(model: Plot3Model, view: View, size: Size): (p: Point3) => Xy {
   const [lx, ly, lz] = sides(model);
-  const flat = Math.hypot(lx, ly) / 2;
-  const whole = Math.hypot(lx, ly, lz) / 2;
+  const footprintRadius = Math.hypot(lx, ly) / 2;
+  const boundingRadius = Math.hypot(lx, ly, lz) / 2;
   const width = Math.max(1, size.width - 2 * MARGIN.side);
   const height = Math.max(1, size.height - MARGIN.top - MARGIN.bottom);
-  const scale = Math.min(width / (2 * flat), height / (2 * whole));
+  const scale = Math.min(width / (2 * footprintRadius), height / (2 * boundingRadius));
   const cx = size.width / 2;
   const cy = MARGIN.top + height / 2;
   const a = rad(view.azimuth);
@@ -123,7 +121,7 @@ function clip(polygon: Point3[], L: Point3): Point3[] {
 
 const meshes = new WeakMap<Plot3Model, { colours: Colours; mesh: Mesh }>();
 
-/** The model's surfaces as faces in box coordinates, clipped and coloured by height. Kept per model, since it does not depend on the view. */
+/** Kept per model, since it does not depend on the view. */
 export function meshOf(model: Plot3Model, colours: Colours): Mesh {
   const kept = meshes.get(model);
   if (kept?.colours === colours) return kept.mesh;
@@ -135,7 +133,7 @@ export function meshOf(model: Plot3Model, colours: Colours): Mesh {
   const side = first ? Math.round(Math.sqrt('zs' in first ? first.zs.length : first.pts.length)) : 1;
   const n = side - 1;
   const graph = surfaces.length === 1 && 'zs' in surfaces[0];
-  const cells = new Int32Array(n * n).fill(-1);
+  const cells = new Int32Array(n * n).fill(NO_FACE);
   for (const surface of surfaces) {
     const vertices = Array.from({ length: side * side }, (_, at): Point3 | null => {
       const [i, j] = [at % side, Math.floor(at / side)];
@@ -164,29 +162,31 @@ export function meshOf(model: Plot3Model, colours: Colours): Mesh {
       }
     }
   }
-  const mesh: Mesh = { faces, grid: graph ? { n, cells } : null };
+  const mesh: Mesh = { faces, heightField: graph ? { n, cells } : null };
   meshes.set(model, { colours, mesh });
   return mesh;
 }
 
-/**
- * The order to paint faces in, far to near. One graph is a height field: walking its grid from the far corner, along the
- * axis the view runs closer to first, never paints a face over one in front of it. Anything else sorts by centroid depth.
- */
+/** Far to near. */
 export function paintOrder(mesh: Mesh, view: View): number[] {
   const f = forward(view);
-  if (!mesh.grid) {
-    const depth = mesh.faces.map((face) => face.centroid[0] * f[0] + face.centroid[1] * f[1] + face.centroid[2] * f[2]);
-    return mesh.faces.map((_, i) => i).sort((p, q) => depth[q] - depth[p]);
-  }
-  const { n, cells } = mesh.grid;
+  return mesh.heightField ? heightFieldOrder(mesh.heightField, f) : depthOrder(mesh.faces, f);
+}
+
+function depthOrder(faces: readonly MeshFace[], f: Point3): number[] {
+  const depth = faces.map((face) => depthOf(face.centroid, f));
+  return faces.map((_, i) => i).sort((p, q) => depth[q] - depth[p]);
+}
+
+/** Walking a height field from the far corner, along the axis the view runs closer to first, never paints a face over one in front of it. */
+function heightFieldOrder({ n, cells }: NonNullable<Mesh['heightField']>, f: Point3): number[] {
   const walk = (farHigh: boolean): number[] => Array.from({ length: n }, (_, k) => (farHigh ? n - 1 - k : k));
   const is = walk(f[0] > 0);
   const js = walk(f[1] > 0);
   const order: number[] = [];
   const add = (i: number, j: number): void => {
     const face = cells[j * n + i];
-    if (face >= 0) order.push(face);
+    if (face !== NO_FACE) order.push(face);
   };
   if (Math.abs(f[0]) >= Math.abs(f[1])) for (const i of is) for (const j of js) add(i, j);
   else for (const j of js) for (const i of is) add(i, j);
@@ -196,17 +196,18 @@ export function paintOrder(mesh: Mesh, view: View): number[] {
 const CORNERS: Point3[] = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z): Point3 => [x, y, z])));
 const AXES = ['x', 'y', 'z'] as const;
 
-/**
- * A text's width in pixels at `px`, estimated from what it shows: a TeX command counts as one glyph, and braces, `$`,
- * `^`, `_` and spacing commands as none. The chart passes a measure of the rendered text once it has one.
- */
+const GLYPH_EM = 0.58;
+const UNSEEN_TEX_COMMAND = /\\(displaystyle|textstyle|left|right|[!,;: ])/g;
+const TEX_COMMAND = /\\[A-Za-z]+|\\./g;
+const TEX_SYNTAX = /[{}$^_]/g;
+
+/** Estimated from what the text shows: a TeX command is one glyph. */
 export function textWidth(text: string, px: number): number {
-  const shown = text.replace(/\\(displaystyle|textstyle|left|right|[!,;: ])/g, '').replace(/\\[A-Za-z]+|\\./g, 'x').replace(/[{}$^_]/g, '');
-  return shown.length * px * 0.58;
+  const shown = text.replace(UNSEEN_TEX_COMMAND, '').replace(TEX_COMMAND, 'x').replace(TEX_SYNTAX, '');
+  return shown.length * px * GLYPH_EM;
 }
 
-/** `canCut(text)` says whether a title may be shortened with an ellipsis; one with maths, for example, cannot. */
-export function scene3(model: Plot3Model, view: View, size: Size, colours: Colours, measure: (text: string, px: number) => number = textWidth, canCut: (text: string) => boolean = () => true): Scene3 {
+export function scene3(model: Plot3Model, view: View, size: Size, colours: Colours, measure: (text: string, px: number) => number = textWidth, canEllipsize: (text: string) => boolean = () => true): Scene3 {
   const L = sides(model);
   const toScreen = projection(model, view, size);
   const box = toBox(model);
@@ -271,7 +272,7 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
     if (!label) return;
     const reach = 22 + (anchor === 'middle' ? 8 : widest * 7);
     const width = measure(label, TITLE_PX);
-    if (k === 2 && width > Z_UPRIGHT) {
+    if (k === 2 && width > Z_TITLE_UPRIGHT_ABOVE_PX) {
       // The z edge is upright on screen, so its title stands beside the tick labels, centred on the edge.
       const at: Xy = [m[0] + out[0] * (reach - 6 + (TITLE_PX + 2) / 2), m[1]];
       titles.push({ at, text: label, anchor: 'middle', box: titleBox(at, width, 'middle', true), vertical: true });
@@ -280,7 +281,8 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
     const at: Xy = [m[0] + out[0] * reach, m[1] + out[1] * reach + 4];
     titles.push({ at, text: label, anchor, box: titleBox(at, width, anchor, false) });
   });
-  layoutText(titles, ticks, size, measure, canCut);
+  placeTitles(titles, size, measure, canEllipsize);
+  dropCollidingTicks(ticks, titles.map((title) => title.box), size);
 
   const overlays = model.children.flatMap((layer): Overlay[] => {
     const marks = { color: layer.color, state: layer.state };
@@ -374,33 +376,21 @@ function shift(title: Scene3['titles'][number], dx: number, dy: number): void {
   title.at[1] += dy;
 }
 
-/**
- * Keeps titles inside the frame and apart from each other, then drops the text of any tick label that would leave the
- * frame or touch a title or a tick label already kept (where two axes meet at a corner, one end label goes).
- */
-function layoutText(titles: Scene3['titles'], ticks: Tick[], size: Size, measure: (text: string, px: number) => number, canCut: (text: string) => boolean): void {
-  const inside = (title: Scene3['titles'][number]): void => {
+type Title = Scene3['titles'][number];
+
+function placeTitles(titles: Title[], size: Size, measure: (text: string, px: number) => number, canEllipsize: (text: string) => boolean): void {
+  const inside = (title: Title): void => {
     const { box } = title;
     const dx = box.w > size.width - 4 ? 2 - box.x : Math.max(2 - box.x, Math.min(0, size.width - 2 - (box.x + box.w)));
     const dy = Math.max(2 - box.y, Math.min(0, size.height - 2 - (box.y + box.h)));
     shift(title, dx, dy);
   };
   titles.forEach((title, i) => {
-    // An upright title has the frame's height, less any earlier title that runs across its column.
-    let [top, bottom] = [2, size.height - 2];
-    if (title.vertical) {
-      const { x: left, w } = title.box;
-      for (const other of titles.slice(0, i)) {
-        if (other.box.x >= left + w || left >= other.box.x + other.box.w) continue;
-        if (other.box.y + other.box.h / 2 > title.at[1]) bottom = Math.min(bottom, other.box.y - 1);
-        else top = Math.max(top, other.box.y + other.box.h + 1);
-      }
-    }
-    // A title longer than its room, on its side of the box or up its edge, is cut short when it can be, and otherwise kept whole.
+    const [top, bottom] = title.vertical ? uprightRoom(title, titles.slice(0, i), size) : [2, size.height - 2];
     const [x] = title.at;
     const room = title.vertical ? bottom - top : title.anchor === 'end' ? x - 2 : title.anchor === 'start' ? size.width - 2 - x : 2 * Math.min(x - 2, size.width - 2 - x);
-    const fits = Math.max(2, Math.floor(room / (TITLE_PX * 0.58)));
-    if (title.text.length > fits && canCut(title.text)) {
+    const fits = Math.max(2, Math.floor(room / (TITLE_PX * GLYPH_EM)));
+    if (title.text.length > fits && canEllipsize(title.text)) {
       title.text = `${title.text.slice(0, Math.max(1, fits - 1)).trimEnd()}…`;
       title.box = titleBox(title.at, measure(title.text, TITLE_PX), title.anchor, title.vertical === true);
     }
@@ -413,10 +403,25 @@ function layoutText(titles: Scene3['titles'], ticks: Tick[], size: Size, measure
       inside(title);
     }
   });
-  const kept: TextBox[] = titles.map((title) => title.box);
-  // Tick labels keep a few pixels apart, so the two axis ends at a corner do not read as one number ("2 2").
-  const PAD = 4;
-  const padded = (box: TextBox): TextBox => ({ x: box.x - PAD, y: box.y, w: box.w + 2 * PAD, h: box.h });
+}
+
+/** The frame's height, less any earlier title that runs across the upright title's column. */
+function uprightRoom(title: Title, earlier: readonly Title[], size: Size): [number, number] {
+  let [top, bottom] = [2, size.height - 2];
+  const { x: left, w } = title.box;
+  for (const other of earlier) {
+    if (other.box.x >= left + w || left >= other.box.x + other.box.w) continue;
+    if (other.box.y + other.box.h / 2 > title.at[1]) bottom = Math.min(bottom, other.box.y - 1);
+    else top = Math.max(top, other.box.y + other.box.h + 1);
+  }
+  return [top, bottom];
+}
+
+const TICK_LABEL_SEPARATION = 4;
+
+function dropCollidingTicks(ticks: Tick[], titleBoxes: readonly TextBox[], size: Size): void {
+  const kept = [...titleBoxes];
+  const padded = (box: TextBox): TextBox => ({ x: box.x - TICK_LABEL_SEPARATION, y: box.y, w: box.w + 2 * TICK_LABEL_SEPARATION, h: box.h });
   for (const tick of ticks) {
     const { box } = tick;
     const out = box.x < 0 || box.y < 0 || box.x + box.w > size.width || box.y + box.h > size.height;

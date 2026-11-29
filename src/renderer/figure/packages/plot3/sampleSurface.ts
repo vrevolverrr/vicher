@@ -1,23 +1,17 @@
-import type { Point3 } from '@/renderer/figure/packages/plot3/Plot3Model';
+import type { Point3, SurfaceGrid } from '@/renderer/figure/packages/plot3/Plot3Model';
 
 export class SurfaceError extends Error {
   constructor(
-    /** `coordinates`: a point without three coordinates (`got` holds how many); `pointAfterNumbers` and `numberAfterPoints`: a mix of the two kinds. */
     readonly reason: 'coordinates' | 'pointAfterNumbers' | 'numberAfterPoints',
     readonly at: readonly [number, number],
-    readonly got?: number,
+    readonly coordinateCount?: number,
   ) {
     super(`Surface ${reason} at (${at[0]}, ${at[1]})`);
   }
 }
 
-/**
- * Samples a function of two variables on a grid of `cells + 1` samples a side, row-major (the second variable is the row).
- * The first finite sample decides what it is: a number makes a graph z = f(x, y), returned as `zs`; a point makes a
- * parametric surface, returned as `pts`. A non-finite value is a hole (null) in either. Throws `SurfaceError` on a value of
- * the wrong kind; errors from `f` pass through.
- */
-export function sampleSurface(f: (a: number, b: number) => unknown, [u0, u1]: readonly [number, number], [v0, v1]: readonly [number, number], cells: number): { zs: (number | null)[] } | { pts: (Point3 | null)[] } {
+/** The first finite sample decides whether `f` is a graph z = f(x, y), sent as `zs`, or a parametric surface, sent as `pts`. */
+export function sampleSurface(f: (a: number, b: number) => unknown, [u0, u1]: readonly [number, number], [v0, v1]: readonly [number, number], cells: number): { zs: SurfaceGrid<number> } | { pts: SurfaceGrid<Point3> } {
   let kind: 'graph' | 'parametric' | undefined;
   const out: (number | Point3 | null)[] = [];
   for (let j = 0; j <= cells; j += 1) {
@@ -41,5 +35,5 @@ export function sampleSurface(f: (a: number, b: number) => unknown, [u0, u1]: re
       }
     }
   }
-  return kind === 'parametric' ? { pts: out as (Point3 | null)[] } : { zs: out as (number | null)[] };
+  return kind === 'parametric' ? { pts: out as SurfaceGrid<Point3> } : { zs: out as SurfaceGrid<number> };
 }

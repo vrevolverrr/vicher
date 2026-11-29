@@ -5,7 +5,7 @@ export const Text = component({
   signature: '<Text>...</Text>` or `<Text id text />',
   summary: 'a paragraph.',
   fields: { id: field.optional(field.id()), text: field.text() },
-  textChildren: 'text',
+  textChildrenProp: 'text',
   check(text, { fail }) {
     if (!text.text.trim()) fail('Text is empty');
   },

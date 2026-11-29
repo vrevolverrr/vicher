@@ -6,8 +6,7 @@ import { isObject, over, own } from '@/renderer/figure/plain';
 
 export const layerName = (type: string, id: unknown): string => (typeof id === 'string' ? `\`${type}\` \`${id}\`` : `a \`${type}\``);
 
-/** Why a Plot is 3D, read from its raw layers before any is checked: an Fn of two variables, or a point with three coordinates. */
-function threeD(children: readonly unknown[]): string | undefined {
+function whyThreeD(children: readonly unknown[]): string | undefined {
   const triple = (value: unknown): boolean => Array.isArray(value) && value.length === 3;
   for (const child of children) {
     if (!isObject(child) || !isObject(own(child, 'props'))) continue;
@@ -44,7 +43,7 @@ export const Plot = component({
     '`view` is a 3D Plot\'s starting angle in degrees, default `{ azimuth: 30, elevation: 25 }`.',
   ],
   variants: {
-    Plot: { dimension: 2, fields: { ...common, z: field.unused(NOT_2D), zLabel: field.unused(NOT_2D), view: field.unused(NOT_2D) } },
+    Plot: { dimension: 2, fields: { ...common, z: field.refused(NOT_2D), zLabel: field.refused(NOT_2D), view: field.refused(NOT_2D) } },
     Plot3: {
       dimension: 3,
       fields: { ...common, z: field.optional(field.range()), zLabel: field.optional(field.text()), view: field.optional(field.object({ azimuth: field.optional(field.number()), elevation: field.optional(field.number()) })) },
@@ -52,8 +51,8 @@ export const Plot = component({
   },
   children: [...SHARED_LAYER_NAMES, 'Fn', 'Region'],
   context({ children }): Context {
-    const why = threeD(children);
-    return why ? { dimension: 3, why: `this Plot is 3D because ${why}` } : { dimension: 2, why: 'this Plot is 2D' };
+    const why = whyThreeD(children);
+    return why ? { dimension: 3, dimensionReason: `this Plot is 3D because ${why}` } : { dimension: 2, dimensionReason: 'this Plot is 2D' };
   },
   check(plot, { fail }) {
     const layers = plot.children;

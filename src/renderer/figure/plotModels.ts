@@ -7,12 +7,18 @@ import { clampElevation, DEFAULT_VIEW, type Layer3, type Plot3Model, type Range 
 type Plot = Extract<FigureNode, { type: 'Plot' }>;
 
 const CIRCLE_POINTS = 96;
+const MAX_SOLID_SPAN_RATIO = 10;
 
-/** Layers whose `label` names them; any other only writes its label on the plot. */
-const NAMED = new Set(['Fn', 'Region', 'Shape', 'Circle', 'Segment']);
+/** Layers whose `label` names them; any other only writes its label on the plot, as a 2D Segment does on its line. */
+const NAMED_2D = new Set(['Fn', 'Region', 'Shape', 'Circle']);
+const NAMED_3D = new Set([...NAMED_2D, 'Segment']);
 
-function marksOf(layer: { type: string; group?: string; state?: string; label?: string }, colorOf: ColorOf): { color: string | undefined; state: string | undefined } {
-  return { color: colorOf(layer.group ?? (NAMED.has(layer.type) ? layer.label : undefined)), state: layer.state };
+type Axis = 0 | 1 | 2;
+const span = (range: readonly [number, number]): number => range[1] - range[0];
+const sameSpan = (a: readonly [number, number], b: readonly [number, number]): boolean => Math.abs(span(a) - span(b)) <= 1e-9 * Math.abs(span(a));
+
+function marksOf(layer: { type: string; group?: string; state?: string; label?: string }, colorOf: ColorOf, named: ReadonlySet<string>): { color: string | undefined; state: string | undefined } {
+  return { color: colorOf(layer.group ?? (named.has(layer.type) ? layer.label : undefined)), state: layer.state };
 }
 
 export function plotModel(plot: Plot, colorOf: ColorOf = () => undefined): PlotModel {
@@ -22,7 +28,7 @@ export function plotModel(plot: Plot, colorOf: ColorOf = () => undefined): PlotM
   const curve = (id: string): Point[] => breakJumps(fns.get(id)!.pts.map(([x, y]): Point => [x, y]), box);
   const layers = plot.children.flatMap((layer): Layer[] => {
     const label = 'label' in layer ? layer.label : undefined;
-    const marks = marksOf(layer, colorOf);
+    const marks = marksOf(layer, colorOf, NAMED_2D);
     switch (layer.type) {
       case 'Fn':
         return [{ kind: 'line', points: breakJumps(layer.pts.map(([x, y]): Point => [x, y]), box), label, ...marks }];
@@ -41,25 +47,19 @@ export function plotModel(plot: Plot, colorOf: ColorOf = () => undefined): PlotM
         return [{ kind: 'line', points: circle(layer.at, layer.r), label, ...marks }];
       case 'Vector':
         return [{ kind: 'arrow', from: [...layer.from], to: [...layer.to], label, ...marks }];
-      case 'Segment': {
-        // A 2D Segment's label names the line it sits on, so it is a note and takes no colour from a group of that name.
-        const own = { ...marks, color: colorOf(layer.group) };
+      case 'Segment':
         return [
-          { kind: 'line', points: [[...layer.from], [...layer.to]], neutral: true, ...own },
-          ...(label === undefined ? [] : [{ kind: 'note' as const, x: (layer.from[0] + layer.to[0]) / 2, y: (layer.from[1] + layer.to[1]) / 2, text: label, ...own }]),
+          { kind: 'line', points: [[...layer.from], [...layer.to]], neutral: true, ...marks },
+          ...(label === undefined ? [] : [{ kind: 'note' as const, x: (layer.from[0] + layer.to[0]) / 2, y: (layer.from[1] + layer.to[1]) / 2, text: label, ...marks }]),
         ];
-      }
       case 'Points':
-        // One point's label is a note beside it. Several points share theirs, so it names the set in the legend and sits on none of them.
         return layer.pts.map(([x, y], i): Layer => ({ kind: 'dot', x, y, ...(label === undefined ? {} : layer.pts.length > 1 ? { name: label } : i === 0 ? { label } : {}), ...marks }));
       case 'Label':
         return [{ kind: 'note', x: layer.at[0], y: layer.at[1], text: layer.text, ...marks }];
     }
     return [];
   });
-  // Two given ranges of the same length are read as one unit on both axes, as a unit circle or a complex plane has.
-  const span = (range: readonly [number, number]): number => range[1] - range[0];
-  const equal = plot.equal ?? (plot.y !== undefined && Math.abs(span(x) - span(plot.y)) <= 1e-9 * Math.abs(span(x)));
+  const equal = plot.equal ?? (plot.y !== undefined && sameSpan(x, plot.y));
   return { x: [x[0], x[1]], ...(plot.y ? { y: [plot.y[0], plot.y[1]] } : {}), xLabel: plot.xLabel, yLabel: plot.yLabel, ...(equal ? { equal } : {}), layers };
 }
 
@@ -79,28 +79,21 @@ type Plot3 = Extract<FigureNode, { type: 'Plot3' }>;
 
 const models3 = new WeakMap<Plot3, Plot3Model>();
 
-/**
- * The `scene3` model of a figure's 3D Plot: every axis it does not give is fitted to the layers and the bulk of the surface
- * samples, and a graph's x and y become the Plot's, narrowed by its `from` and `to`. Kept per node, so a redraw reuses the
- * mesh `scene3` caches per model.
- */
+/** Kept per node, so a redraw reuses the mesh `scene3` caches per model. */
 export function plot3Model(plot: Plot3, colorOf: ColorOf = () => undefined): Plot3Model {
   const kept = models3.get(plot);
   if (kept) return kept;
   const surfaces = plot.children.filter((layer) => layer.type === 'Surface');
-  const axis = (given: Range | undefined, k: number): Range =>
+  const axis = (given: Range | undefined, k: Axis): Range =>
     given ?? fitRange(plot.children.filter((layer) => layer.type !== 'Surface').flatMap((layer) => coordinates(layer, k)), surfaces.flatMap((layer) => coordinates(layer, k)));
   const [x, y, z] = [axis(plot.x, 0), axis(plot.y, 1), axis(plot.z, 2)];
-  const span = (range: Range): number => range[1] - range[0];
-  const same = [y, z].every((range) => Math.abs(span(range) - span(x)) <= 1e-9 * span(x));
+  const same = [y, z].every((range) => sameSpan(x, range));
   const spans = [x, y, z].map(span);
-  // A Plot that gives no axis, or whose surfaces are all parametric, draws a solid in its own units, so a torus is not
-  // stretched to a cube. Spans more than 10× apart are data in different units, which one scale would squash to a sliver.
   const parametric = surfaces.length > 0 && surfaces.every((layer) => layer.zs === undefined);
-  const solid = (parametric || (plot.x === undefined && plot.y === undefined && plot.z === undefined)) && Math.max(...spans) <= 10 * Math.min(...spans);
+  const solid = (parametric || (plot.x === undefined && plot.y === undefined && plot.z === undefined)) && Math.max(...spans) <= MAX_SOLID_SPAN_RATIO * Math.min(...spans);
   const children = plot.children.map((layer): Layer3 => {
-    if (layer.type === 'Label') return { type: 'Label', at: layer.at, text: layer.text, ...marksOf(layer, colorOf) };
-    const marks = { ...(layer.id ? { id: layer.id } : {}), ...marksOf(layer, colorOf), ...(layer.label === undefined ? {} : { label: layer.label }) };
+    if (layer.type === 'Label') return { type: 'Label', at: layer.at, text: layer.text, ...marksOf(layer, colorOf, NAMED_3D) };
+    const marks = { ...(layer.id ? { id: layer.id } : {}), ...marksOf(layer, colorOf, NAMED_3D), ...(layer.label === undefined ? {} : { label: layer.label }) };
     switch (layer.type) {
       case 'Surface':
         return layer.zs ? { type: 'Fn', zs: layer.zs, x: [layer.from ?? x[0], layer.to ?? x[1]], y, ...marks } : { type: 'Fn', pts: layer.pts!, ...marks };
@@ -120,9 +113,8 @@ export function plot3Model(plot: Plot3, colorOf: ColorOf = () => undefined): Plo
   return model;
 }
 
-/** The values a layer reaches along axis `k` (0 is x), for fitting an axis to it. */
-function coordinates(layer: PlotLayer | Plot3Layer, k: number): number[] {
-  const at = (p: DataPoint | Point3): number => p[k];
+function coordinates(layer: PlotLayer | Plot3Layer, k: Axis): number[] {
+  const at = (p: readonly number[]): number => p[k];
   switch (layer.type) {
     case 'Shape':
     case 'Points':

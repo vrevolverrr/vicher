@@ -61,7 +61,7 @@ describe('paint order', () => {
   it.each([[30, 25], [120, 25], [210, 25], [300, 25], [30, -30], [210, -60], [0, 10], [90, 40]])('paints a steep graph so near faces cover far ones at azimuth %i, elevation %i', (azimuth, elevation) => {
     const view = { azimuth, elevation };
     const mesh = meshOf(peak, COLOURS);
-    expect(mesh.grid).not.toBeNull();
+    expect(mesh.heightField).not.toBeNull();
     expect(depthErrors(mesh.faces, paintOrder(mesh, view), view)).toBe(0);
   });
 
@@ -74,7 +74,7 @@ describe('paint order', () => {
   it('sorts two crossing surfaces by depth across both', () => {
     const crossing = model([graph((x) => (x + 1) / 2), graph((x) => (1 - x) / 2)]);
     const mesh = meshOf(crossing, COLOURS);
-    expect(mesh.grid).toBeNull();
+    expect(mesh.heightField).toBeNull();
     const view = { azimuth: 30, elevation: 25 };
     const order = paintOrder(mesh, view);
     expect(order).toHaveLength(2 * 48 * 48);

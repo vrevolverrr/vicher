@@ -3,39 +3,42 @@ import { type AnyDefinition, COMPONENTS } from '@/renderer/figure/components/reg
 import { LIMITS } from '@/renderer/figure/FigureData';
 import { COLORS } from '@/renderer/figure/marks';
 
-function propForm(name: string, field: Field): string {
-  const inner = field.kind === 'optional' ? field.of! : field;
-  const item = inner.of;
-  const form = inner.kind === 'choice' ? `="${inner.values!.join('|')}"`
-    : inner.kind === 'groups' ? '={{id: name}}'
-      : inner.kind === 'states' ? '={{id: state}}'
-      : inner.kind === 'range' ? '={[lo, hi]}'
-        : inner.kind === 'point' ? '={[x, y]}'
-          : inner.kind === 'object' ? `={{ ${Object.keys(inner.shape!).join(', ')} }}`
-            : inner.kind !== 'list' ? ''
-              : item!.kind === 'object' ? `={[{${Object.keys(item!.shape!).join(', ')}}]}`
-                : item!.kind === 'list' ? '={[[...]]}'
-                  : item!.kind === 'point' ? '={[[x, y], ...]}' : '={[...]}';
-  return `${name}${form}`;
+const unwrapped = (field: Field): Field => (field.kind === 'optional' ? field.of : field);
+
+const isModelWritten = (field: Field): boolean => unwrapped(field).kind !== 'refused' && unwrapped(field).kind !== 'sampled';
+
+function valueForm(field: Field): string {
+  switch (field.kind) {
+    case 'choice': return `="${field.values.join('|')}"`;
+    case 'groups': return '={{id: name}}';
+    case 'states': return '={{id: state}}';
+    case 'range': return '={[lo, hi]}';
+    case 'point': return '={[x, y]}';
+    case 'object': return `={{ ${Object.keys(field.shape).join(', ')} }}`;
+    case 'list': {
+      const item = field.of;
+      return item.kind === 'object' ? `={[{${Object.keys(item.shape).join(', ')}}]}` : item.kind === 'list' ? '={[[...]]}' : item.kind === 'point' ? '={[[x, y], ...]}' : '={[...]}';
+    }
+    default: return '';
+  }
 }
 
-/** Every prop the model writes, across an element's variants, in declaration order; sampled and refused props are the host's. */
 export function promptFields(definition: AnyDefinition): [string, Field][] {
   const all = [definition.fields ?? {}, ...Object.values(definition.variants ?? {}).map((variant) => variant.fields)];
   const fields = new Map<string, Field>();
-  for (const set of all) for (const [name, field] of Object.entries(set)) if (!fields.has(name) && !['unused', 'sampled'].includes((field.kind === 'optional' ? field.of! : field).kind)) fields.set(name, field);
+  for (const set of all) for (const [name, field] of Object.entries(set)) if (!fields.has(name) && isModelWritten(field)) fields.set(name, field);
   return [...fields];
 }
 
 export function signatureOf(definition: AnyDefinition): string {
   if (definition.signature) return definition.signature;
-  const props = promptFields(definition).map(([name, field]) => propForm(name, field));
+  const props = promptFields(definition).map(([name, field]) => `${name}${valueForm(unwrapped(field))}`);
   return `<${[definition.name, ...props].join(' ')}${definition.children ? '>' : ' />'}`;
 }
 
 function elementLines(): string {
   return COMPONENTS.map((definition) => {
-    const notes = promptFields(definition as AnyDefinition).flatMap(([, field]) => (field.note ? [field.note] : []));
+    const notes = promptFields(definition as AnyDefinition).flatMap(([, field]) => (field.promptNote ? [field.promptNote] : []));
     return `- \`${signatureOf(definition)}\`: ${[definition.summary, ...notes, ...(definition.guidance ?? [])].join(' ')}`;
   }).join('\n');
 }

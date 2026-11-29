@@ -1,9 +1,10 @@
 import { mapMath } from '@/renderer/figure/figureTex';
 
 const HREF = /\\href\s*\{[^}]*\}\s*\{([^}]*)\}/g;
+const MARKUP_CHAR = /[*_`$\\[\]<>#|~!&]/;
+const BLOCK_MARKER = /^\s*([-+>]|\d+[.)])\s/;
 
-/** No character Markdown or TeX would read, and no list or quote marker: shown as text, with no render. */
-export const isPlain = (text: string): boolean => !/[*_`$\\[\]<>#|~!&]/.test(text) && !/^\s*([-+>]|\d+[.)])\s/.test(text);
+export const isPlain = (text: string): boolean => !MARKUP_CHAR.test(text) && !BLOCK_MARKER.test(text);
 
 /** A figure string without anything that links or fetches: links and images become their text, embeds and raw HTML go. */
 export function figureText(markdown: string): string {

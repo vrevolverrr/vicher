@@ -2,29 +2,21 @@ import { categoriesOf } from '@/renderer/figure/packages/plot/mixModel';
 import { barSteps, niceDomain } from '@/renderer/figure/packages/plot/plotMath';
 import type { PlotModel } from '@/renderer/figure/packages/plot/PlotModel';
 
-/** Past this a fitted span can overflow to Infinity; data that large is left out of the fit. */
-const HUGE = 1e300;
+const OVERFLOW_SAFE = 1e300;
 const PAD = 0.08;
-/** One-signed data that comes this close to zero, as a share of its far end, is drawn from zero. */
-const NEAR_ZERO = 1 / 3;
+const ZERO_ANCHOR_SHARE = 1 / 3;
 
-/**
- * A range with round ends for an axis the Plot does not give: around every value in `values`, and the bulk of the
- * surface samples in `spread`, with room past each end. Data that stays on one side of zero and comes near it starts
- * at zero, so bars and densities stand on the axis; data far from zero (a price near 100) is zoomed in on. Samples
- * more than the 5–95% spread past it are cut at the box, so a spike such as 1/(x² + y²) does not flatten the rest of
- * its surface.
- */
+/** Around every value in `values` and the bulk of `spread`, so a spike such as 1/(x² + y²) does not flatten the rest of its surface. */
 export function fitRange(values: readonly number[], spread: readonly number[] = []): [number, number] {
   let low = Infinity;
   let high = -Infinity;
   const see = (value: number): void => {
-    if (Math.abs(value) > HUGE) return;
+    if (Math.abs(value) > OVERFLOW_SAFE) return;
     low = Math.min(low, value);
     high = Math.max(high, value);
   };
   values.forEach(see);
-  const sorted = spread.filter((value) => Math.abs(value) <= HUGE).sort((a, b) => a - b);
+  const sorted = spread.filter((value) => Math.abs(value) <= OVERFLOW_SAFE).sort((a, b) => a - b);
   if (sorted.length) {
     const p5 = sorted[Math.floor(sorted.length * 0.05)];
     const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
@@ -33,8 +25,8 @@ export function fitRange(values: readonly number[], spread: readonly number[] = 
   }
   if (low > high) return [0, 1];
   const pad = (high - low) * PAD;
-  const floor = low >= 0 && low <= high * NEAR_ZERO;
-  const ceiling = high <= 0 && high >= low * NEAR_ZERO;
+  const floor = low >= 0 && low <= high * ZERO_ANCHOR_SHARE;
+  const ceiling = high <= 0 && high >= low * ZERO_ANCHOR_SHARE;
   return niceDomain(floor ? 0 : low - pad, ceiling ? 0 : high + pad);
 }
 

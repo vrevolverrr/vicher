@@ -7,24 +7,25 @@ const unit = (from: Point, to: Point): [number, number] => {
 
 const degrees = (v: readonly [number, number]): number => (Math.atan2(v[1], v[0]) * 180) / Math.PI;
 
-/**
- * The arc of the smaller angle at `at` between the rays towards `from` and `to`, counter-clockwise from `start` to
- * `end`, and the centre of its label on the bisector, `gap` outside the arc, for a label of half-size `half`. A narrow
- * angle takes its arc further out, within 0.6 of the shorter ray, until the label also clears both rays.
- */
-export function angleMark(at: Point, from: Point, to: Point, radius: number, half: readonly [number, number] = [0, 0], gap = 0): { start: number; end: number; radius: number; label: Point } {
+/** How far out a narrow angle's arc may move so its label clears both rays, as a share of the shorter ray. */
+const NARROW_ANGLE_REACH = 0.6;
+const DIMENSION_BAR_SHARE = 0.4;
+const DIMENSION_LABEL_SHARE = 1.9;
+
+/** The smaller angle's arc at `at`, counter-clockwise from `start` to `end` in degrees, and its label's centre on the bisector. */
+export function angleMark(at: Point, from: Point, to: Point, radius: number, { labelHalfSize = [0, 0], labelGap = 0 }: { labelHalfSize?: readonly [number, number]; labelGap?: number } = {}): { start: number; end: number; radius: number; label: Point } {
   let start = degrees(unit(at, from));
   let end = degrees(unit(at, to));
   if ((((end - start) % 360) + 360) % 360 > 180) [start, end] = [end, start];
   if (end < start) end += 360;
   const middle = (((start + end) / 2) * Math.PI) / 180;
-  const [w, h] = half;
+  const [w, h] = labelHalfSize;
   const along = w * Math.abs(Math.cos(middle)) + h * Math.abs(Math.sin(middle));
   const across = Math.max(...[start, end].map((ray) => w * Math.abs(Math.sin((ray * Math.PI) / 180)) + h * Math.abs(Math.cos((ray * Math.PI) / 180))));
-  const clear = (across + gap) / Math.sin((((end - start) / 2) * Math.PI) / 180);
-  const reach = 0.6 * Math.min(Math.hypot(from[0] - at[0], from[1] - at[1]), Math.hypot(to[0] - at[0], to[1] - at[1]));
-  const arc = Math.max(radius, Math.min(reach, clear - along - gap));
-  const out = arc + gap + along;
+  const clear = (across + labelGap) / Math.sin((((end - start) / 2) * Math.PI) / 180);
+  const reach = NARROW_ANGLE_REACH * Math.min(Math.hypot(from[0] - at[0], from[1] - at[1]), Math.hypot(to[0] - at[0], to[1] - at[1]));
+  const arc = Math.max(radius, Math.min(reach, clear - along - labelGap));
+  const out = arc + labelGap + along;
   return { start, end, radius: arc, label: [at[0] + out * Math.cos(middle), at[1] + out * Math.sin(middle)] };
 }
 
@@ -49,16 +50,15 @@ export function tickMarks(a: Point, b: Point, n: number, length: number, gap: nu
   });
 }
 
-/** A measured length: a line parallel to from–to, `offset` to its left, with a bar at each end and a label beyond the line's middle. */
-export function dimensionMark(from: Point, to: Point, offset: number): { line: [Point, Point]; bars: [[Point, Point], [Point, Point]]; label: Point } {
+export function dimensionMark(from: Point, to: Point, leftOffset: number): { line: [Point, Point]; bars: [[Point, Point], [Point, Point]]; label: Point } {
   const u = unit(from, to);
   const normal: Point = [-u[1], u[0]];
   const shift = (p: Point, by: number): Point => [p[0] + normal[0] * by, p[1] + normal[1] * by];
-  const line: [Point, Point] = [shift(from, offset), shift(to, offset)];
-  const bar = offset * 0.4;
+  const line: [Point, Point] = [shift(from, leftOffset), shift(to, leftOffset)];
+  const bar = leftOffset * DIMENSION_BAR_SHARE;
   return {
     line,
-    bars: [[shift(from, offset - bar), shift(from, offset + bar)], [shift(to, offset - bar), shift(to, offset + bar)]],
-    label: shift([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], offset * 1.9),
+    bars: [[shift(from, leftOffset - bar), shift(from, leftOffset + bar)], [shift(to, leftOffset - bar), shift(to, leftOffset + bar)]],
+    label: shift([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], leftOffset * DIMENSION_LABEL_SHARE),
   };
 }

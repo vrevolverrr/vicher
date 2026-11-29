@@ -6,75 +6,76 @@ import { formatFigure } from '@/renderer/figure/formatFigure';
 import { type State, STATES } from '@/renderer/figure/marks';
 import { count, isObject, over } from '@/renderer/figure/plain';
 
-export type Kind =
-  | 'id' | 'text' | 'tex' | 'group' | 'groups' | 'state' | 'states' | 'target' | 'ref' | 'point' | 'range' | 'number' | 'boolean' | 'literal' | 'choice'
-  | 'list' | 'object' | 'either' | 'optional' | 'unused' | 'sampled';
+type PlainKind = 'id' | 'tex' | 'group' | 'groups' | 'state' | 'states' | 'target' | 'ref' | 'point' | 'range' | 'number' | 'boolean' | 'literal' | 'refused' | 'sampled';
 
-/**
- * One prop of an element: its zod schema, which writes every message in the contract's words, and what the step pass, the
- * prompt and the node types need to know of it. `T` is its value once read; `O` marks a field the model may leave out.
- */
-export interface Field<T = unknown, O extends boolean = boolean> {
-  readonly kind: Kind;
+type Shape =
+  | { readonly kind: PlainKind }
+  | { readonly kind: 'text'; readonly anchorsClaimedElsewhere: boolean }
+  | { readonly kind: 'choice'; readonly values: readonly unknown[] }
+  | { readonly kind: 'optional' | 'list'; readonly of: Field }
+  | { readonly kind: 'object'; readonly shape: Fields }
+  | { readonly kind: 'either'; readonly options: readonly Field[] };
+
+export type Field<Value = unknown, Optional extends boolean = boolean> = Shape & {
   readonly schema: z.ZodMiniType;
-  readonly optional: O;
-  /** The prop's prompt note. */
-  readonly note?: string;
-  /** The field inside an optional, list or sampled field; the fields of an either. */
-  readonly of?: Field;
-  readonly options?: readonly Field[];
-  readonly shape?: Readonly<Record<string, Field>>;
-  readonly values?: readonly unknown[];
-  /** A copy of another prop's text, whose anchors that prop already claims. */
-  readonly copy?: boolean;
-  doc(note: string): Field<T, O>;
-  /** Never set: carries `T` for the node types. */
-  readonly out?: T;
-}
+  readonly optional: Optional;
+  readonly promptNote?: string;
+  withPromptNote(note: string): Field<Value, Optional>;
+  /** Never set: carries `Value` for the node types. */
+  readonly out?: Value;
+};
 
 export type Fields = Readonly<Record<string, Field>>;
 
-export type Out<F> = F extends Field<infer T> ? T : never;
+export type Out<F> = F extends Field<infer Value> ? Value : never;
 
-/** The node an element's fields read to: unused fields left out, optional ones optional. */
+type RefusedKeys<F extends Fields> = { [K in keyof F]: F[K] extends Field<never> ? K : never }[keyof F];
+type RequiredKeys<F extends Fields> = { [K in keyof F]: F[K] extends Field<unknown, false> ? K : never }[keyof F];
+
 export type Read<F extends Fields> = Flat<
-  { readonly [K in keyof F as F[K] extends Field<never> ? never : F[K] extends Field<unknown, false> ? K : never]: Out<F[K]> }
-  & { readonly [K in keyof F as F[K] extends Field<never> ? never : F[K] extends Field<unknown, false> ? never : K]?: Out<F[K]> }
+  { readonly [K in Exclude<RequiredKeys<F>, RefusedKeys<F>>]: Out<F[K]> }
+  & { readonly [K in Exclude<keyof F, RequiredKeys<F> | RefusedKeys<F>>]?: Out<F[K]> }
 >;
-type More = Omit<Partial<Field>, 'optional' | 'doc' | 'kind' | 'schema' | 'out'>;
 type Flat<T> = { [K in keyof T]: T[K] } & {};
 
 const isNumber = (value: unknown): value is number => typeof value === 'number';
 
-function make<T, O extends boolean>(kind: Kind, schema: z.ZodMiniType, optional: O, more: More = {}): Field<T, O> {
-  return { kind, schema, optional, ...more, doc: (note) => make(kind, schema, optional, { ...more, note }) };
+function make<Value, Optional extends boolean>(shape: Shape, schema: z.ZodMiniType, optional: Optional, promptNote?: string): Field<Value, Optional> {
+  return { ...shape, schema, optional, ...(promptNote === undefined ? {} : { promptNote }), withPromptNote: (note) => make(shape, schema, optional, note) };
 }
 
-/**
- * A leaf kind: `guard` says whether the value has the right type, `wrong` what it must be, `problem` any further fault, and
- * `read` the value it reads to. A message is a predicate the validator puts after the prop's name ("must be text").
- */
-function leaf<T>(kind: Kind, guard: (value: unknown) => boolean, wrong: string, problem?: (value: never) => string | undefined, read: (value: never) => T = (value) => value, more: More = {}): Field<T, false> {
+/** Messages are predicates the validator puts after the prop's name: "must be text". */
+function leaf<Value>(
+  kind: PlainKind | Shape,
+  guard: (value: unknown) => boolean,
+  wrong: string,
+  { problem, read = (value) => value }: { problem?: (value: never) => string | undefined; read?: (value: never) => Value } = {},
+): Field<Value, false> {
   const schema = z.pipe(
     z.custom((value) => guard(value), { error: (issue) => (issue.input === undefined ? `is required and ${wrong}` : wrong) }),
     z.transform((value, payload) => {
       const message = problem?.(value as never);
       if (message === undefined) return read(value as never);
-      payload.issues.push({ code: 'custom', message, input: value, params: PROBLEM });
+      payload.issues.push({ code: 'custom', message, input: value, params: RIGHT_TYPE_FAULT });
       return z.NEVER;
     }),
   );
-  return make(kind, schema, false, more);
+  return make(typeof kind === 'string' ? { kind } : kind, schema, false);
 }
 
-/** Marks an issue as a fault in a value of the right type, which an `either` reports instead of its own message. */
-const PROBLEM = { problem: true };
+const RIGHT_TYPE_FAULT = { rightTypeFault: true };
 
-export function textProblem(value: string, whole = false): string | undefined {
-  if (value.length > LIMITS.string) return `is ${count(value.length)} characters; the limit is ${count(LIMITS.string)}`;
-  // Renderers pair `$` signs differently, so a forbidden command anywhere in a string with maths fails, whatever the pairing.
-  const problem = whole || value.includes('$') ? texProblems(value) : undefined;
+const lengthProblem = (value: string): string | undefined =>
+  (value.length > LIMITS.string ? `is ${count(value.length)} characters; the limit is ${count(LIMITS.string)}` : undefined);
+
+const texRuleProblem = (tex: string): string | undefined => {
+  const problem = texProblems(tex);
   return problem && `breaks the TeX rule: ${problem}`;
+};
+
+export function textProblem(value: string): string | undefined {
+  // Renderers pair `$` signs differently, so a forbidden command anywhere in a string with maths fails, whatever the pairing.
+  return lengthProblem(value) ?? (value.includes('$') ? texRuleProblem(value) : undefined);
 }
 
 const isPoint = (value: unknown): boolean => Array.isArray(value) && (value.length === 2 || value.length === 3) && value.every(isNumber);
@@ -88,28 +89,34 @@ export const groupProblem = (name: unknown): string | undefined => {
 
 const groupName = (name: string | number): string => (typeof name === 'number' ? formatFigure(name) : name);
 
-const keyed = <T extends string>(kind: Kind, word: string, problem: (name: unknown) => string | undefined, read: (name: never) => T = (name) => name): Field<ReadonlyMap<string, T>, false> =>
-  leaf(kind, isObject, `must be an object of id: ${word}`, (value: Record<string, unknown>) => {
-    for (const key of Object.keys(value)) {
-      const wrong = value[key] === null || value[key] === undefined ? undefined : problem(value[key]);
-      if (wrong) return `has a ${word} ${typeof value[key] === 'string' ? JSON.stringify(value[key].slice(0, 60)) : `of type ${typeof value[key]}`} for "${key}" that ${wrong}`;
-    }
-    return undefined;
-  }, (value: Record<string, unknown>) => new Map(Object.entries(dropAbsent(value)).map(([key, name]) => [key, read(name as never)])));
+const keyed = <T extends string>(kind: PlainKind, word: string, problem: (name: unknown) => string | undefined, read: (name: never) => T = (name) => name): Field<ReadonlyMap<string, T>, false> =>
+  leaf(kind, isObject, `must be an object of id: ${word}`, {
+    problem: (value: Record<string, unknown>) => {
+      for (const key of Object.keys(value)) {
+        const wrong = value[key] === null || value[key] === undefined ? undefined : problem(value[key]);
+        if (wrong) return `has a ${word} ${typeof value[key] === 'string' ? JSON.stringify(value[key].slice(0, 60)) : `of type ${typeof value[key]}`} for "${key}" that ${wrong}`;
+      }
+      return undefined;
+    },
+    read: (value: Record<string, unknown>) => new Map(Object.entries(dropAbsent(value)).map(([key, name]) => [key, read(name as never)])),
+  });
 
 const stateProblem = (name: unknown): string | undefined => ((STATES as readonly unknown[]).includes(name) ? undefined : `is not one of ${STATES.join(', ')}; a name for a kind of thing goes in groups`);
 
 export const field = {
   id: (): Field<string, false> =>
-    leaf('id', (value) => typeof value === 'string', 'must be an id', (value: string) => (ID.test(value) ? undefined : `is ${JSON.stringify(value)}, which is not an id: 1 to 64 letters, digits and _.:- starting with a letter or digit`)),
+    leaf('id', (value) => typeof value === 'string', 'must be an id', { problem: (value: string) => (ID.test(value) ? undefined : `is ${JSON.stringify(value)}, which is not an id: 1 to 64 letters, digits and _.:- starting with a letter or digit`) }),
 
-  text: ({ copy = false } = {}): Field<string, false> =>
-    leaf('text', (value) => typeof value === 'string' || isNumber(value), 'must be text', (value: string | number) => (typeof value === 'string' ? textProblem(value) : undefined), (value: string | number) => formatFigure(value), { copy }),
+  text: ({ anchorsClaimedElsewhere = false } = {}): Field<string, false> =>
+    leaf({ kind: 'text', anchorsClaimedElsewhere }, (value) => typeof value === 'string' || isNumber(value), 'must be text', {
+      problem: (value: string | number) => (typeof value === 'string' ? textProblem(value) : undefined),
+      read: (value: string | number) => formatFigure(value),
+    }),
 
   tex: (): Field<string, false> =>
-    leaf('tex', (value) => typeof value === 'string' && value.trim() !== '', 'must be TeX', (value: string) => textProblem(value, true)),
+    leaf('tex', (value) => typeof value === 'string' && value.trim() !== '', 'must be TeX', { problem: (value: string) => lengthProblem(value) ?? texRuleProblem(value) }),
 
-  group: (): Field<string, false> => leaf('group', (value) => typeof value === 'string' || isNumber(value), 'must be a name', groupProblem, groupName),
+  group: (): Field<string, false> => leaf('group', (value) => typeof value === 'string' || isNumber(value), 'must be a name', { problem: groupProblem, read: groupName }),
   groups: (): Field<ReadonlyMap<string, string>, false> => keyed('groups', 'group', groupProblem, groupName),
   state: (allowed: readonly State[] = STATES): Field<State, false> => leaf('state', (value) => (allowed as readonly unknown[]).includes(value), `must be one of ${allowed.join(', ')}`),
   states: (): Field<ReadonlyMap<string, State>, false> => keyed('states', 'state', stateProblem),
@@ -118,9 +125,9 @@ export const field = {
 
   ref: (): Field<string, false> => leaf('ref', (value) => typeof value === 'string', 'must be a name'),
 
-  point: (): Field<Point, false> => leaf('point', isPoint, 'must be a point [x, y], or [x, y, z] in a 3D Plot', undefined, (value: number[]) => [...value] as unknown as Point),
+  point: (): Field<Point, false> => leaf('point', isPoint, 'must be a point [x, y], or [x, y, z] in a 3D Plot', { read: (value: number[]) => [...value] as unknown as Point }),
 
-  range: (): Field<Range, false> => leaf('range', (value) => Array.isArray(value) && value.length === 2 && value.every(isNumber) && value[0] < value[1] && Number.isFinite(value[1] - value[0]), 'must be [low, high] with low below high', undefined, (value: number[]) => [value[0], value[1]] as const),
+  range: (): Field<Range, false> => leaf('range', (value) => Array.isArray(value) && value.length === 2 && value.every(isNumber) && value[0] < value[1] && Number.isFinite(value[1] - value[0]), 'must be [low, high] with low below high', { read: (value: number[]) => [value[0], value[1]] as const }),
 
   number: ({ above, min, max, whole = false }: { above?: number; min?: number; max?: number; whole?: boolean } = {}): Field<number, false> => {
     const wrong = whole ? `must be a whole number from ${min} to ${max}` : above !== undefined ? `must be a number above ${above}` : 'must be a number';
@@ -131,7 +138,7 @@ export const field = {
 
   literal: <const V extends string | number | boolean | null>(value: V): Field<V, false> => leaf('literal', (given) => given === value, `must be ${JSON.stringify(value)}`),
 
-  choice: <const V extends string>(values: readonly V[]): Field<V, false> => leaf('choice', (value) => (values as readonly unknown[]).includes(value), `must be one of ${values.join(', ')}`, undefined, undefined, { values }),
+  choice: <const V extends string>(values: readonly V[]): Field<V, false> => leaf({ kind: 'choice', values }, (value) => (values as readonly unknown[]).includes(value), `must be one of ${values.join(', ')}`),
 
   list: <T>(of: Field<T>, { max, min = 0, length }: { max?: number; min?: number; length?: number } = {}): Field<readonly T[], false> => {
     const schema = z.pipe(z.pipe(
@@ -142,11 +149,11 @@ export const field = {
           : length !== undefined && items.length !== length ? `must hold ${length}, not ${count(items.length)}`
             : items.length < min ? `needs at least ${min}` : undefined;
         if (message === undefined) return items;
-        payload.issues.push({ code: 'custom', message, input: value, params: PROBLEM });
+        payload.issues.push({ code: 'custom', message, input: value, params: RIGHT_TYPE_FAULT });
         return z.NEVER;
       }),
     ), z.array(of.schema));
-    return make('list', schema, false, { of });
+    return make({ kind: 'list', of }, schema, false);
   },
 
   object: <const S extends Fields>(shape: S): Field<Read<S>, false> => {
@@ -155,16 +162,15 @@ export const field = {
     const schema = z.strictObject(Object.fromEntries(keys.map((key) => [key, shape[key].schema])), {
       error: (issue) => (issue.code === 'unrecognized_keys' ? `has unknown key ${issue.keys.map((key) => JSON.stringify(key)).join(', ')}; it takes ${keys.join(', ')}` : `must be ${form}`),
     });
-    return make('object', z.pipe(schema, z.transform(dropAbsent)), false, { shape });
+    return make({ kind: 'object', shape }, z.pipe(schema, z.transform(dropAbsent)), false);
   },
 
   either: <A, B>(a: Field<A>, b: Field<B>, wrong: string): Field<A | B, false> =>
-    make('either', z.union([a.schema, b.schema], { error: (issue) => (issue.input === undefined ? `is required and ${wrong}` : wrong) }), false, { options: [a as Field, b as Field] }),
+    make({ kind: 'either', options: [a as Field, b as Field] }, z.union([a.schema, b.schema], { error: (issue) => (issue.input === undefined ? `is required and ${wrong}` : wrong) }), false),
 
-  optional: <T>(of: Field<T>): Field<T, true> => make('optional', z.optional(z.nullable(of.schema)), true, { of, note: of.note }),
+  optional: <T>(of: Field<T>): Field<T, true> => make({ kind: 'optional', of }, z.optional(z.nullable(of.schema)), true, of.promptNote),
 
-  /** A prop this element refuses with `reason`, such as `z` on a 2D Plot; it never reaches the node. */
-  unused: (reason: string): Field<never, true> => make('unused', z.optional(leaf('unused', (value) => value === undefined || value === null, reason).schema), true),
+  refused: (reason: string): Field<never, true> => make({ kind: 'refused' }, z.optional(leaf('refused', (value) => value === undefined || value === null, reason).schema), true),
 
   sampled: <T>(guard: (value: unknown) => boolean, wrong: string): Field<T, false> => leaf<T>('sampled', guard, wrong),
 };
@@ -188,15 +194,20 @@ export function readFields(fields: Fields, props: Record<string, unknown>): { ok
   }
   const result = z.safeParse(schema, props);
   if (result.success) return { ok: true, value: result.data };
-  let issue = result.error.issues[0];
+  const { issue, path } = ruleIssue(result.error.issues[0]);
+  const prop = path.map((part, i) => (typeof part === 'number' ? `[${part}]` : i === 0 ? String(part) : `.${String(part)}`)).join('');
+  return { ok: false, prop, message: issue.message };
+}
+
+/** An either whose value had the right type but broke a rule reports that rule, not its own "must be" message. */
+function ruleIssue(first: z.core.$ZodIssue): { issue: z.core.$ZodIssue; path: PropertyKey[] } {
+  let issue = first;
   let path = issue.path;
-  // An either that failed because a value of the right type broke a rule reports that rule, not that the type is wrong.
   while (issue.code === 'invalid_union') {
-    const inner = issue.errors.flat().find((candidate) => candidate.code === 'invalid_union' || (candidate.code === 'custom' && candidate.params?.problem === true));
+    const inner = issue.errors.flat().find((candidate) => candidate.code === 'invalid_union' || (candidate.code === 'custom' && candidate.params?.rightTypeFault === true));
     if (!inner) break;
     issue = inner;
     path = [...path, ...inner.path];
   }
-  const prop = path.map((part, i) => (typeof part === 'number' ? `[${part}]` : i === 0 ? String(part) : `.${String(part)}`)).join('');
-  return { ok: false, prop, message: issue.message };
+  return { issue, path };
 }

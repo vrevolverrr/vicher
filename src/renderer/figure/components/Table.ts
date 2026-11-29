@@ -13,7 +13,7 @@ export const Table = component({
     columns: field.list(field.text(), { min: 1, max: LIMITS.tableColumns }),
     rows: field.list(field.list(field.either(field.literal(null), field.text(), 'must be text, a number or null')), { max: LIMITS.tableRows }),
     rowIds: field.optional(field.list(field.id(), { max: LIMITS.tableRows }))
-      .doc('`rowIds` is optional: give it, one id per row, only when `groups`, `states`, an `Arrow` or a `Pointer` names a row or cell. A cell then has the id `rowId.column` (0-based column): a DP table, a Punnett square or a pipeline marks `states={{ \'r2.3\': \'active\' }}`.'),
+      .withPromptNote('`rowIds` is optional: give it, one id per row, only when `groups`, `states`, an `Arrow` or a `Pointer` names a row or cell. A cell then has the id `rowId.column` (0-based column): a DP table, a Punnett square or a pipeline marks `states={{ \'r2.3\': \'active\' }}`.'),
     ...keyedMarks,
   },
   check(table, { fail }) {
@@ -22,6 +22,6 @@ export const Table = component({
     });
     if (table.rowIds && table.rowIds.length !== table.rows.length) fail(`${table.rows.length} rows but ${table.rowIds.length} rowIds; give one id per row`);
   },
-  ids: (table) => cells(table.rowIds, table.columns.length),
+  extraIds: (table) => cells(table.rowIds, table.columns.length),
   pointable: (table) => [...(table.rowIds ?? []), ...cells(table.rowIds, table.columns.length)],
 });
