@@ -15,7 +15,7 @@ export class CodexModelAdapter implements AgentModelAdapter {
   async listModels(): Promise<ModelOption[]> {
     const [rows, { model }] = await Promise.all([this.list(), this.defaults()]);
     const versioned = rows.map((model) => {
-      const [, version = '', name = model.displayName] = /^GPT-(\d+(?:\.\d+)*)-(.+)$/.exec(model.displayName) ?? [];
+      const [, version, name = model.displayName] = /^GPT-(\d+(?:\.\d+)*)-(.+)$/.exec(model.displayName) ?? [];
       return { id: model.id, name, version, efforts: model.supportedReasoningEfforts.map((option) => option.reasoningEffort) };
     });
     return latestPerFamily(versioned, rows.some((row) => row.id === model) ? model : rows.find((row) => row.isDefault)?.id);

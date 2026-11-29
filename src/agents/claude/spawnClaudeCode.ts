@@ -11,15 +11,14 @@ import {
 const spawn = crossSpawn as typeof nodeSpawn;
 
 const sdkExitListeners = new Set<(code: number) => void>();
-/** A spawn can finish after unload, such as the model listing a quick reload interrupts. */
-let released = false;
+let unloaded = false;
 
 /**
  * Removes the `exit` listener the SDK adds to `process` on its first spawn and never removes. It would keep this
  * copy of the plugin's code alive after unload, about 2.5 MB for each reload of the plugin.
  */
 export function releaseClaudeSdk(): void {
-  released = true;
+  unloaded = true;
   for (const listener of sdkExitListeners) process.off('exit', listener);
   sdkExitListeners.clear();
 }
@@ -31,7 +30,7 @@ export function spawnClaudeCode(options: SpawnOptions, onStderr: (text: string) 
   const listeners = new Set(process.listeners('exit'));
   queueMicrotask(() => {
     for (const listener of process.listeners('exit')) if (!listeners.has(listener)) sdkExitListeners.add(listener);
-    if (released) releaseClaudeSdk();
+    if (unloaded) releaseClaudeSdk();
   });
 
   const resolvedSpawnSpec = resolveWindowsCmdShimSpawnSpec({ args, command });

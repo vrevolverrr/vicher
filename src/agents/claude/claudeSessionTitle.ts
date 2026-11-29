@@ -33,16 +33,19 @@ function titleIn(transcript: string): string | undefined {
   let custom: string | undefined;
   let generated: string | undefined;
   for (const line of transcript.split('\n')) {
-    if (!line.includes('Title"')) continue;
-    try {
-      const entry = JSON.parse(line) as { customTitle?: unknown; aiTitle?: unknown };
-      custom = nonBlank(entry.customTitle) ?? custom;
-      generated = nonBlank(entry.aiTitle) ?? generated;
-    } catch {
-      // A line cut short by a write in progress is not a title.
-    }
+    const entry = line.includes('Title"') ? parseEntry(line) : undefined;
+    custom = nonBlank(entry?.customTitle) ?? custom;
+    generated = nonBlank(entry?.aiTitle) ?? generated;
   }
   return custom ?? generated;
+}
+
+function parseEntry(line: string): { customTitle?: unknown; aiTitle?: unknown } | undefined {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
 }
 
 function nonBlank(value: unknown): string | undefined {

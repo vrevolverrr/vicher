@@ -112,29 +112,25 @@ class ClaudeSession implements AgentSession {
   private readonly listeners = new Listeners<AgentEvent>();
   private readonly query: Query;
   private readonly modelAdapter: ClaudeModelAdapter;
-  /** Sent messages the CLI has not taken in yet, in send order. */
-  private readonly pending = new Set<string>();
-  /** Keeps pushes in send order while images are read. */
-  private sending: Promise<void> = Promise.resolve();
+  private readonly notTakenIn = new Set<string>();
+  private lastPush: Promise<void> = Promise.resolve();
   private turn: { controller: AbortController; interrupted: boolean } | null = null;
-  /** `interrupt` came while a message was on its way and no turn ran. The CLI may ignore it, or end that message's turn with an error. */
-  private stopping = false;
-  /** Top-level tasks not yet reported by a notice, by id; the notice and the emptied set arrive in either order. */
-  private readonly tasks = new Map<string, string>();
+  /** The CLI may ignore an interrupt that comes before its turn, or end that turn with an error. */
+  private interruptedBeforeTurn = false;
+  /** A task's notice and the background update that drops it arrive in either order. */
+  private readonly awaitingNotice = new Map<string, string>();
   private running: BackgroundTask[] = [];
   private exited = false;
   private closed = false;
-  /** The end of the CLI's stderr, to say why it failed. */
-  private stderr = '';
+  private stderrTail = '';
 
   constructor(createQuery: ClaudeQuery, options: Options, readonly id: string, private readonly tools: ClaudeToolAdapter, private readonly configDir: string) {
-    // An approval is output of a CLI turn, so one that comes while none runs starts it.
     const canUseTool = new ClaudePermissionAdapter().callback(() => {
       if (this.closed || this.exited) return undefined;
-      return { signal: this.begin().controller.signal, push: (event) => this.emit(event) };
+      return { signal: this.currentOrNewTurn().controller.signal, push: (event) => this.emit(event) };
     });
     const spawnClaudeCodeProcess = (spawn: SpawnOptions): SpawnedProcess => spawnClaudeCode(spawn, (text) => {
-      this.stderr = (this.stderr + text).slice(-STDERR_LIMIT);
+      this.stderrTail = (this.stderrTail + text).slice(-STDERR_LIMIT);
     });
     // Bypass never asks, and the SDK warns when it is given a callback it will not call.
     const approvals = options.permissionMode === 'bypassPermissions' ? {} : { canUseTool };
@@ -153,14 +149,14 @@ class ClaudeSession implements AgentSession {
   send({ id, text, images = [] }: AgentMessage): void {
     if (this.closed) return;
     if (this.exited) { this.emit({ type: 'dropped', ids: [id], error: EXITED }); return; }
-    this.pending.add(id);
+    this.notTakenIn.add(id);
     // Settled at once, so a failed read is never an unhandled rejection while earlier sends wait.
     const prompt = userMessage(id, text, images).then((message) => ({ message }), (error: unknown) => ({ error }));
-    this.sending = this.sending.then(() => prompt).then((read) => {
-      if (!this.pending.has(id) || this.closed) return;
+    this.lastPush = this.lastPush.then(() => prompt).then((read) => {
+      if (!this.notTakenIn.has(id) || this.closed) return;
       if ('message' in read) this.prompts.push(read.message);
       else {
-        this.pending.delete(id);
+        this.notTakenIn.delete(id);
         this.emit({ type: 'dropped', ids: [id], error: errorText(read.error) });
       }
     });
@@ -170,7 +166,7 @@ class ClaudeSession implements AgentSession {
     if (this.turn) {
       this.turn.interrupted = true;
       this.turn.controller.abort();
-    } else if (this.pending.size) this.stopping = true;
+    } else if (this.notTakenIn.size) this.interruptedBeforeTurn = true;
     void this.query.interrupt().catch(() => undefined);
   }
 
@@ -192,7 +188,7 @@ class ClaudeSession implements AgentSession {
   }
 
   private async handle(message: SDKMessage): Promise<void> {
-    if (message.type === 'user' && 'isReplay' in message && message.parent_tool_use_id === null && this.pending.delete(message.uuid)) {
+    if (message.type === 'user' && 'isReplay' in message && message.parent_tool_use_id === null && this.notTakenIn.delete(message.uuid)) {
       this.output({ type: 'user', id: message.uuid });
       return;
     }
@@ -211,31 +207,29 @@ class ClaudeSession implements AgentSession {
   private background(tasks: SDKBackgroundTasksChangedMessage['tasks']): void {
     // Ambient tasks are watchers, not work: the SDK says hosts should leave them out of activity.
     const running = tasks.filter((task) => !task.parent_task_id && !task.ambient).map((task) => ({ id: task.task_id, description: task.description }));
-    for (const task of running) this.tasks.set(task.id, task.description);
+    for (const task of running) this.awaitingNotice.set(task.id, task.description);
     if (JSON.stringify(running) === JSON.stringify(this.running)) return;
     this.running = running;
     this.emit({ type: 'background', tasks: running });
   }
 
   private notice({ task_id, status, summary }: SDKTaskNotificationMessage): void {
-    const description = this.tasks.get(task_id);
-    // A task started by another task was never top-level.
+    const description = this.awaitingNotice.get(task_id);
     if (description === undefined) return;
-    this.tasks.delete(task_id);
+    this.awaitingNotice.delete(task_id);
     this.emit({ type: 'notice', task: task_id, description, status, text: summary });
   }
 
   private async end(result: SDKResultMessage): Promise<void> {
-    const stopped = this.stopping && (result.subtype !== 'success' || result.is_error);
-    this.stopping = false;
-    // Stopped before the CLI checked the prompt: the message never joined the conversation, so no turn ran.
-    const [lost] = this.turn ? [] : this.pending;
-    if (stopped && lost !== undefined) {
-      this.pending.delete(lost);
-      this.emit({ type: 'dropped', ids: [lost], error: 'Stopped before the agent took the message in', stopped: true });
+    const stopped = this.interruptedBeforeTurn && (result.subtype !== 'success' || result.is_error);
+    this.interruptedBeforeTurn = false;
+    const [first] = this.notTakenIn;
+    if (stopped && !this.turn && first !== undefined) {
+      this.notTakenIn.delete(first);
+      this.emit({ type: 'dropped', ids: [first], error: 'Stopped before the agent took the message in', stopped: true });
       return;
     }
-    const turn = this.begin();
+    const turn = this.currentOrNewTurn();
     const usage = result.subtype === 'success' && !result.is_error ? await this.contextUsage() : null;
     this.turn = null;
     turn.controller.abort();
@@ -251,21 +245,21 @@ class ClaudeSession implements AgentSession {
       turn.controller.abort();
       this.emit(this.failed(error));
     }
-    if (this.pending.size) this.emit({ type: 'dropped', ids: [...this.pending], error: EXITED });
-    this.pending.clear();
-    for (const [task, description] of this.tasks) this.emit({ type: 'notice', task, description, status: 'stopped', text: 'The agent process exited' });
-    this.tasks.clear();
+    if (this.notTakenIn.size) this.emit({ type: 'dropped', ids: [...this.notTakenIn], error: EXITED });
+    this.notTakenIn.clear();
+    for (const [task, description] of this.awaitingNotice) this.emit({ type: 'notice', task, description, status: 'stopped', text: 'The agent process exited' });
+    this.awaitingNotice.clear();
     this.running = [];
     this.emit({ type: 'background', tasks: [] });
   }
 
-  private begin(): NonNullable<ClaudeSession['turn']> {
+  private currentOrNewTurn(): NonNullable<ClaudeSession['turn']> {
     this.turn ??= { controller: new AbortController(), interrupted: false };
     return this.turn;
   }
 
   private output(event: AgentEvent): void {
-    this.begin();
+    this.currentOrNewTurn();
     this.emit(event);
   }
 
@@ -309,7 +303,7 @@ class ClaudeSession implements AgentSession {
   }
 
   private failed(error: string): AgentEvent {
-    const detail = this.stderr.trim();
+    const detail = this.stderrTail.trim();
     return { type: 'done', status: 'failed', error, ...(detail ? { detail } : {}) };
   }
 }

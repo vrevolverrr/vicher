@@ -432,7 +432,7 @@ describe('CodexAgent session', () => {
     expect(received().filter((message) => message.method === 'turn/interrupt').map((message) => message.params)).toEqual([{ threadId: 'child-4', turnId: 'child-turn-4' }]);
   });
 
-  it('ends the turn, drops unsent messages and stops subagents, in that order, when the app-server exits', async () => {
+  it('ends the turn, drops messages not taken in and stops subagents, in that order, when the app-server exits', async () => {
     const tutor = await open('subagent-exit');
     const { until } = record(tutor, (event) => {
       if (event.type === 'text') tutor.send({ id: 'B', text: 'Are you there?' });

@@ -4,8 +4,8 @@ export function codexToolApproval(description: string, input: Readonly<Record<st
   const item = record(input.item);
   const native = input.changes ?? item?.changes;
   const parsed = Array.isArray(native) ? native.map(fileChange) : [];
-  // Keep the complete native changes summary if any entry cannot be normalized.
-  const changes = parsed.every((change): change is ToolApprovalFileChange => change !== undefined) ? parsed : [];
+  const allNormalized = parsed.length > 0 && parsed.every((change): change is ToolApprovalFileChange => change !== undefined);
+  const changes = allNormalized ? parsed : [];
   const fields = ([
     ['command', input.command ?? item?.command],
     ['file', input.file_path ?? item?.file_path],
@@ -16,7 +16,7 @@ export function codexToolApproval(description: string, input: Readonly<Record<st
     ['changes', native],
   ] as const).flatMap(([kind, value]) => {
     if (value === undefined || value === null) return [];
-    if (kind === 'changes' && changes.length) return [];
+    if (kind === 'changes' && allNormalized) return [];
     if ((kind === 'file' || kind === 'path') && changes.some((change) => change.path === value)) return [];
     return [{ kind, value: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }];
   });

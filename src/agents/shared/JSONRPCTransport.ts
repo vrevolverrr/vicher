@@ -2,7 +2,7 @@ import { createInterface, type Interface } from 'node:readline';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-export type JSONRPCRequestId = number | string | null;
+export type JSONRPCRequestId = number | string;
 
 interface JSONRPCRequestMessage {
   id: JSONRPCRequestId;
@@ -23,7 +23,7 @@ interface JSONRPCResponseMessage {
     data?: unknown;
     message: string;
   };
-  id: JSONRPCRequestId;
+  id: JSONRPCRequestId | null;
   jsonrpc: '2.0';
   result?: unknown;
 }

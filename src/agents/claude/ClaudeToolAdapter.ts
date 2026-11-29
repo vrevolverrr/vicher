@@ -9,7 +9,7 @@ export type ClaudeTools = Pick<Options, 'mcpServers' | 'allowedTools'>;
 export type ClaudeToolFactory = (tools: AgentTool[], adapter: AgentToolAdapter<SDKMessage>) => Promise<ClaudeTools>;
 
 export class ClaudeToolAdapter implements AgentToolAdapter<SDKMessage> {
-  private readonly tools = new Map<string, { name: string; title: string }>();
+  private readonly openCalls = new Map<string, { name: string; title: string }>();
 
   constructor(private readonly cwd: string, private readonly custom: AgentTool[]) {}
 
@@ -33,23 +33,22 @@ export class ClaudeToolAdapter implements AgentToolAdapter<SDKMessage> {
   }
 
   *events(message: SDKMessage): Generator<Extract<AgentEvent, { type: 'tool' }>> {
-    // A call interrupted before its result never gets one, so the turn's end forgets it.
-    if (message.type === 'result') this.tools.clear();
+    if (message.type === 'result') this.openCalls.clear();
     if ((message.type !== 'assistant' && message.type !== 'user') || message.parent_tool_use_id !== null) return;
     const { content } = message.message;
     if (!Array.isArray(content)) return;
     for (const block of content) {
-      if (block.type === 'tool_use' && !this.tools.has(block.id)) {
+      if (block.type === 'tool_use' && !this.openCalls.has(block.id)) {
         const input = block.input as Record<string, unknown>;
         const name = block.name.startsWith('mcp__') ? block.name.split('__').at(-1)! : block.name;
         const own = block.name.startsWith(`mcp__${TOOL_SERVER}__`) ? titleOf(this.custom, name, input) : undefined;
         const tool = { name, title: own ?? toolTitle(block.name, input, this.cwd) };
-        this.tools.set(block.id, tool);
+        this.openCalls.set(block.id, tool);
         yield { type: 'tool', id: block.id, ...tool, status: 'running' };
       } else if (block.type === 'tool_result') {
-        const tool = this.tools.get(block.tool_use_id);
+        const tool = this.openCalls.get(block.tool_use_id);
         if (!tool) continue;
-        this.tools.delete(block.tool_use_id);
+        this.openCalls.delete(block.tool_use_id);
         yield { type: 'tool', id: block.tool_use_id, ...tool, status: block.is_error ? 'failed' : 'done' };
       }
     }

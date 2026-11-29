@@ -10,7 +10,7 @@ export class ClaudeModelAdapter implements AgentModelAdapter {
     const listed = rows.filter((row) => row.value !== 'default');
     const resolvedDefault = rows.find((row) => row.value === 'default')?.resolvedModel;
     const versioned = listed.map((row) => {
-      const [, name = row.displayName, version = ''] = /^(.*?)\s+(\d+(?:\.\d+)*)$/.exec(row.displayName) ?? [];
+      const [, name = row.displayName, version] = /^(.*?)\s+(\d+(?:\.\d+)*)$/.exec(row.displayName) ?? [];
       return { id: row.value, name, version, efforts: row.supportedEffortLevels ?? [] };
     });
     return latestPerFamily(versioned, listed.find((row) => row.resolvedModel === resolvedDefault)?.value);

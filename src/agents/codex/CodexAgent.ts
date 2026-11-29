@@ -30,8 +30,7 @@ import { CODEX_APPROVAL_METHODS, CODEX_QUESTION_METHOD, CodexPermissionAdapter, 
 const APP_SERVER_ARGS = ['app-server', '--listen', 'stdio://'];
 const CLIENT_INFO = { name: 'vicher', version: '0.0.1' };
 const REQUEST_TIMEOUT_MS = 30_000;
-/** How long a closed stdout waits for the process to close, so its last stderr reaches the error. */
-const PROCESS_CLOSE_GRACE_MS = 3_000;
+const STDERR_DRAIN_MS = 3_000;
 const STDERR_LIMIT = 8_192;
 /** Only recent turns still send late notifications; older ids are dropped so a long chat does not grow the set. */
 const RETIRED_TURN_LIMIT = 16;
@@ -80,7 +79,7 @@ async function startAppServer(cli: string, cwd: string, userEnv: Record<string, 
     input: proc.stdout,
     output: proc.stdin,
     onClose: (listener) => proc.onClose(() => listener(new Error('Codex exited'))),
-  }, REQUEST_TIMEOUT_MS, { streamCloseGraceMs: PROCESS_CLOSE_GRACE_MS });
+  }, REQUEST_TIMEOUT_MS, { streamCloseGraceMs: STDERR_DRAIN_MS });
   try {
     await transport.request('initialize', { clientInfo: CLIENT_INFO, capabilities: { experimentalApi: true } });
     transport.notify('initialized');
@@ -115,10 +114,10 @@ class CodexSession implements AgentSession {
   private readonly listeners = new Listeners<AgentEvent>();
   private readonly permissions: CodexPermissionAdapter;
   private readonly modelAdapter: CodexModelAdapter;
-  private readonly items = new Map<string, ThreadItem>();
+  private readonly approvalItems = new Map<string, ThreadItem>();
   private readonly retiredTurnIds = new Set<string>();
-  /** Sent and not yet taken in, in send order, which is the order Codex takes them in. */
-  private unsent: string[] = [];
+  /** Codex takes these in send order. */
+  private notTakenIn: string[] = [];
   private readonly accepted = new Set<string>();
   private held: AgentMessage[] = [];
   private starting = false;
@@ -126,15 +125,14 @@ class CodexSession implements AgentSession {
   private turnId: string | undefined;
   private inTurn = false;
   private cancellation = new AbortController();
-  /** Text streamed so far per agent message, so a completed message only adds what never streamed; null once a steer cut it. */
-  private readonly streamed = new Map<string, string | null>();
+  private readonly streamed = new Map<string, string>();
+  private readonly cutBySteer = new Set<string>();
   private lastMessageId: string | null = null;
   private error: string | null = null;
   /** The running turn of every other thread, keyed by thread id; a child's turn can start before its parent reports the child. */
   private readonly runs = new Map<string, TaskRun>();
   private readonly children = new Map<string, string>();
-  /** Spawn prompts by child thread id. */
-  private readonly prompts = new Map<string, string>();
+  private readonly spawnPrompts = new Map<string, string>();
   private ended = false;
 
   /** Sent on every turn; `turn/start` keeps an override for later turns, so returning to the default sends it explicitly. */
@@ -180,18 +178,16 @@ class CodexSession implements AgentSession {
     this.model = options.model;
     this.effort = options.effort;
     this.modelAdapter = new CodexModelAdapter((cursor) => transport.request<ModelListResult>('model/list', { cursor }), probe);
-    this.permissions = new CodexPermissionAdapter(permissionSetup, (id) => this.items.get(id));
+    this.permissions = new CodexPermissionAdapter(permissionSetup, (id) => this.approvalItems.get(id));
     for (const method of CODEX_APPROVAL_METHODS) {
-      // A server request always carries an id; only a notification has none.
       transport.onRequest(method, (params, { requestId }) => {
-        const id = requestId!;
         const request = params as CodexApprovalRequest;
-        return this.permissions.reply(id, method, request, this.approvalContext(request));
+        return this.permissions.reply(requestId, method, request, this.approvalContext(request));
       });
     }
     transport.onRequest(CODEX_QUESTION_METHOD, (params, { requestId }) => {
       const request = params as CodexQuestionRequest;
-      return this.permissions.answer(requestId!, request, this.approvalContext(request));
+      return this.permissions.answer(requestId, request, this.approvalContext(request));
     });
     transport.onNotification('serverRequest/resolved', (params) => {
       const { threadId, requestId } = params as { threadId: string; requestId: string | number };
@@ -213,7 +209,7 @@ class CodexSession implements AgentSession {
   }
 
   send(message: AgentMessage): void {
-    this.unsent.push(message.id);
+    this.notTakenIn.push(message.id);
     this.deliver(message);
   }
 
@@ -300,8 +296,7 @@ class CodexSession implements AgentSession {
       this.held = [];
       this.starting = false;
       this.interruptWhenStarted = false;
-      // A closed transport means the process is exiting, and the exit drops every unsent message in its own order.
-      if (!this.transport.isClosed) this.drop([message.id, ...held.map(({ id }) => id)], error instanceof Error ? error.message : String(error));
+      this.drop([message.id, ...held.map(({ id }) => id)], error instanceof Error ? error.message : String(error));
       return;
     }
     this.starting = false;
@@ -321,21 +316,23 @@ class CodexSession implements AgentSession {
       this.accepted.add(message.id);
     } catch {
       // The turn ended before the steer reached it ("no active turn to steer"), so the message starts a turn of its own.
-      if (this.transport.isClosed) return;
       if (this.starting) this.held.push(message);
       else void this.start(message);
     }
   }
 
   private drop(ids: string[], error: string, stopped = false): void {
-    this.unsent = this.unsent.filter((id) => !ids.includes(id));
+    // A closed transport means the process is exiting, and the exit drops every message not taken in, in send order.
+    if (this.transport.isClosed) return;
+    this.notTakenIn = this.notTakenIn.filter((id) => !ids.includes(id));
     this.emit({ type: 'dropped', ids, error, ...(stopped ? { stopped } : {}) });
   }
 
   private onExit(): void {
     if (this.ended) return;
     if (this.inTurn) this.emit(failed('Codex exited before finishing the turn', this.proc));
-    if (this.unsent.length) this.drop([...this.unsent], 'Codex exited before taking the message in');
+    if (this.notTakenIn.length) this.emit({ type: 'dropped', ids: this.notTakenIn, error: 'Codex exited before taking the message in' });
+    this.notTakenIn = [];
     for (const task of this.background()) this.emit({ type: 'notice', task: task.id, description: task.description, status: 'stopped', text: 'The agent process exited' });
     this.emit({ type: 'background', tasks: [] });
     this.end();
@@ -347,20 +344,20 @@ class CodexSession implements AgentSession {
   }
 
   private approvalContext(request: TurnScopedParams): AgentApprovalContext | undefined {
-    return this.isCurrent(request) && request.turnId !== undefined
+    return this.inRunningParentTurn(request) && request.turnId !== undefined
       ? { signal: this.cancellation.signal, push: (event: AgentEvent) => this.emitTurn(event) }
       : undefined;
   }
 
   /** Whether a notification belongs to the parent thread's running turn. */
-  private isCurrent(params: TurnScopedParams): boolean {
+  private inRunningParentTurn(params: TurnScopedParams): boolean {
     return params.threadId === this.id && this.turnId !== undefined && (params.turnId ?? params.turn?.id ?? this.turnId) === this.turnId;
   }
 
   private background(): BackgroundTask[] {
     return [...this.children]
       .filter(([id]) => this.runs.has(id))
-      .map(([id, agentPath]) => ({ id, description: this.prompts.get(id) ?? agentPath }));
+      .map(([id, agentPath]) => ({ id, description: this.spawnPrompts.get(id) ?? agentPath }));
   }
 
   private emitBackground(): void {
@@ -374,23 +371,23 @@ class CodexSession implements AgentSession {
       if (this.runs.has(item.agentThreadId)) this.emitBackground();
     }
     if (item.type === 'collabAgentToolCall' && item.prompt) {
-      const changed = item.receiverThreadIds.filter((id) => this.prompts.get(id) !== item.prompt);
-      for (const id of changed) this.prompts.set(id, item.prompt);
+      const changed = item.receiverThreadIds.filter((id) => this.spawnPrompts.get(id) !== item.prompt);
+      for (const id of changed) this.spawnPrompts.set(id, item.prompt);
       if (changed.some((id) => this.children.has(id) && this.runs.has(id))) this.emitBackground();
     }
   }
 
   private onUserMessage(): void {
-    const id = this.unsent.shift();
+    const id = this.notTakenIn.shift();
     if (id === undefined) return;
     // A steer cuts the agent message that was streaming; Codex never completes it, and its text stays with the turn before.
-    if (this.lastMessageId !== null) this.streamed.set(this.lastMessageId, null);
+    if (this.lastMessageId !== null) this.cutBySteer.add(this.lastMessageId);
     this.lastMessageId = null;
     this.emitTurn({ type: 'user', id });
   }
 
   private onDelta(params: AgentMessageDeltaParams): void {
-    if (this.isCurrent(params)) this.pushText(params.itemId, params.delta);
+    if (this.inRunningParentTurn(params)) this.pushText(params.itemId, params.delta);
   }
 
   private onItemStarted(params: ItemParams): void {
@@ -401,9 +398,8 @@ class CodexSession implements AgentSession {
       this.onUserMessage();
       return;
     }
-    if (!this.isCurrent(params)) return;
-    // Kept only to show an approval the item it gates.
-    if (item.type === 'commandExecution' || item.type === 'fileChange') this.items.set(item.id, item);
+    if (!this.inRunningParentTurn(params)) return;
+    if (item.type === 'commandExecution' || item.type === 'fileChange') this.approvalItems.set(item.id, item);
     if (item.type === 'reasoning') {
       this.emitTurn({ type: 'thinking' });
       return;
@@ -419,23 +415,23 @@ class CodexSession implements AgentSession {
       return;
     }
     this.trackChildren(item);
-    if (!this.isCurrent(params)) return;
+    if (!this.inRunningParentTurn(params)) return;
     if (item.type !== 'agentMessage') {
       for (const event of this.tools.events({ item, phase: 'completed' })) this.emitTurn(event);
       return;
     }
-    const streamed = this.streamed.get(item.id);
-    if (!item.text || streamed === null) return;
-    const missing = item.text.startsWith(streamed ?? '') ? item.text.slice((streamed ?? '').length) : '';
+    if (!item.text || this.cutBySteer.has(item.id)) return;
+    const streamed = this.streamed.get(item.id) ?? '';
+    const missing = item.text.startsWith(streamed) ? item.text.slice(streamed.length) : '';
     if (missing) this.pushText(item.id, missing);
   }
 
   private pushText(itemId: string, delta: string): void {
-    const streamed = this.streamed.get(itemId);
-    if (streamed === null) return;
+    if (this.cutBySteer.has(itemId)) return;
+    const streamed = this.streamed.get(itemId) ?? '';
     const separator = this.lastMessageId !== null && this.lastMessageId !== itemId ? '\n\n' : '';
     this.lastMessageId = itemId;
-    this.streamed.set(itemId, (streamed ?? '') + delta);
+    this.streamed.set(itemId, streamed + delta);
     this.emitTurn({ type: 'text', delta: separator + delta });
   }
 
@@ -470,18 +466,19 @@ class CodexSession implements AgentSession {
     this.retire(turn.id);
     if (this.turnId === turn.id) this.turnId = undefined;
     const error = turn.status === 'failed' ? turn.error?.message ?? this.error ?? 'Codex turn failed' : undefined;
-    const lost = this.unsent.filter((id) => this.accepted.has(id));
+    const lost = this.notTakenIn.filter((id) => this.accepted.has(id));
     this.accepted.clear();
     const ran = this.inTurn;
     this.inTurn = false;
     this.cancellation.abort();
     this.cancellation = new AbortController();
     this.streamed.clear();
+    this.cutBySteer.clear();
     this.lastMessageId = null;
     this.error = null;
-    this.items.clear();
-    // A turn that took nothing in and wrote nothing never ran, so it has no `done`.
-    if (ran || !lost.length) this.emit({ type: 'done', status: turn.status, ...(error ? { error } : {}) });
+    this.approvalItems.clear();
+    const neverRan = !ran && lost.length > 0;
+    if (!neverRan) this.emit({ type: 'done', status: turn.status, ...(error ? { error } : {}) });
     if (lost.length) this.drop(lost, error ?? 'Stopped before the agent took the message in', turn.status === 'interrupted');
   }
 
@@ -492,7 +489,7 @@ class CodexSession implements AgentSession {
     const agentPath = this.children.get(threadId);
     if (agentPath === undefined) return;
     const status = turn.status === 'interrupted' ? 'stopped' : turn.status === 'failed' ? 'failed' : 'completed';
-    this.emit({ type: 'notice', task: threadId, description: this.prompts.get(threadId) ?? agentPath, status, text: run.text || (turn.error?.message ?? '') });
+    this.emit({ type: 'notice', task: threadId, description: this.spawnPrompts.get(threadId) ?? agentPath, status, text: run.text || (turn.error?.message ?? '') });
     this.emitBackground();
   }
 }
