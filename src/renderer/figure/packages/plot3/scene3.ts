@@ -27,7 +27,8 @@ export interface Scene3 {
   /** The edge each axis carries its ticks on, from its low end to its high end. */
   axes: { axis: 'x' | 'y' | 'z'; from: Xy; to: Xy }[];
   ticks: Tick[];
-  titles: { at: Xy; text: string; anchor: Anchor; box: TextBox }[];
+  /** A `vertical` title is turned to read upwards, centred on `at`. */
+  titles: { at: Xy; text: string; anchor: Anchor; box: TextBox; vertical?: boolean }[];
   overlays: Overlay[];
 }
 
@@ -41,6 +42,8 @@ const MARGIN = { side: 56, top: 12, bottom: 28 };
 const Z_SIDE = 0.75;
 const TICK_PX = 12;
 const TITLE_PX = 13;
+/** A z title wider than this, about four characters, runs up its edge, where the height has room for it. */
+const Z_UPRIGHT = 32;
 const CIRCLE_POINTS = 96;
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
@@ -275,8 +278,15 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
     const label = labels[k];
     if (!label) return;
     const reach = 22 + (anchor === 'middle' ? 8 : widest * 7);
+    const width = measure(label, TITLE_PX);
+    if (k === 2 && width > Z_UPRIGHT) {
+      // The z edge is upright on screen, so its title stands beside the tick labels, centred on the edge.
+      const at: Xy = [m[0] + out[0] * (reach - 6 + (TITLE_PX + 2) / 2), m[1]];
+      titles.push({ at, text: label, anchor: 'middle', box: titleBox(at, width, 'middle', true), vertical: true });
+      return;
+    }
     const at: Xy = [m[0] + out[0] * reach, m[1] + out[1] * reach + 4];
-    titles.push({ at, text: label, anchor, box: textBox(at, measure(label, TITLE_PX), anchor, TITLE_PX) });
+    titles.push({ at, text: label, anchor, box: titleBox(at, width, anchor, false) });
   });
   layoutText(titles, ticks, size, measure, canCut);
 
@@ -364,6 +374,10 @@ function textBox(at: Xy, w: number, anchor: Anchor, px: number): TextBox {
   return { x: anchor === 'start' ? at[0] : anchor === 'end' ? at[0] - w : at[0] - w / 2, y: at[1] - px + 2, w, h: px + 2 };
 }
 
+function titleBox(at: Xy, width: number, anchor: Anchor, vertical: boolean): TextBox {
+  return vertical ? { x: at[0] - (TITLE_PX + 2) / 2, y: at[1] - width / 2, w: TITLE_PX + 2, h: width } : textBox(at, width, anchor, TITLE_PX);
+}
+
 const overlap = (a: TextBox, b: TextBox): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 function shift(title: Scene3['titles'][number], dx: number, dy: number): void {
@@ -385,14 +399,25 @@ function layoutText(titles: Scene3['titles'], ticks: Tick[], size: Size, measure
     shift(title, dx, dy);
   };
   titles.forEach((title, i) => {
-    // A title longer than the room on its side of the box is cut short when it can be, and otherwise kept whole.
+    // An upright title has the frame's height, less any earlier title that runs across its column.
+    let [top, bottom] = [2, size.height - 2];
+    if (title.vertical) {
+      const { x: left, w } = title.box;
+      for (const other of titles.slice(0, i)) {
+        if (other.box.x >= left + w || left >= other.box.x + other.box.w) continue;
+        if (other.box.y + other.box.h / 2 > title.at[1]) bottom = Math.min(bottom, other.box.y - 1);
+        else top = Math.max(top, other.box.y + other.box.h + 1);
+      }
+    }
+    // A title longer than its room, on its side of the box or up its edge, is cut short when it can be, and otherwise kept whole.
     const [x] = title.at;
-    const room = title.anchor === 'end' ? x - 2 : title.anchor === 'start' ? size.width - 2 - x : 2 * Math.min(x - 2, size.width - 2 - x);
+    const room = title.vertical ? bottom - top : title.anchor === 'end' ? x - 2 : title.anchor === 'start' ? size.width - 2 - x : 2 * Math.min(x - 2, size.width - 2 - x);
     const fits = Math.max(2, Math.floor(room / (TITLE_PX * 0.58)));
     if (title.text.length > fits && canCut(title.text)) {
       title.text = `${title.text.slice(0, Math.max(1, fits - 1)).trimEnd()}…`;
-      title.box = textBox(title.at, measure(title.text, TITLE_PX), title.anchor, TITLE_PX);
+      title.box = titleBox(title.at, measure(title.text, TITLE_PX), title.anchor, title.vertical === true);
     }
+    if (title.vertical) shift(title, 0, Math.max(top + title.box.h / 2, Math.min(bottom - title.box.h / 2, title.at[1])) - title.at[1]);
     inside(title);
     for (const other of titles.slice(0, i)) {
       if (!overlap(title.box, other.box)) continue;

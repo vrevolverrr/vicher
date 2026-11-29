@@ -55,11 +55,13 @@ function checkScene(model: Plot3Model, name: string, add: (check: string, detail
       if (bad) add('nan-geometry', `${at}: ${bad} points are not finite`);
       const fills = scene.faces.filter((face) => !/^rgb\(\d+, \d+, \d+\)$/.test(face.fill));
       if (fills.length) add('bad-fill', `${at}: ${fills.length} faces filled "${fills[0].fill}"`);
-      for (const text of [...scene.ticks.map((tick) => ({ at: tick.textAt, text: tick.text, anchor: tick.anchor })), ...scene.titles]) {
+      for (const text of [...scene.ticks.map((tick) => ({ at: tick.textAt, text: tick.text, anchor: tick.anchor, vertical: false })), ...scene.titles]) {
         const w = textWidth(text.text, CHAR / 0.58);
         const left = text.anchor === 'start' ? text.at[0] : text.anchor === 'end' ? text.at[0] - w : text.at[0] - w / 2;
-        if (left < -1 || left + w > width + 1 || text.at[1] - 12 < -1 || text.at[1] > height + 1) {
-          add('text-outside', `${at}: "${text.text.slice(0, 40)}" at (${Math.round(left)}, ${Math.round(text.at[1])}) leaves the ${width} × ${height} frame`);
+        // An upright title runs up from its centre, so its text is as tall as it is long.
+        const [x0, x1, y0, y1] = text.vertical ? [text.at[0] - 7, text.at[0] + 7, text.at[1] - w / 2, text.at[1] + w / 2] : [left, left + w, text.at[1] - 12, text.at[1]];
+        if (x0 < -1 || x1 > width + 1 || y0 < -1 || y1 > height + 1) {
+          add('text-outside', `${at}: "${text.text.slice(0, 40)}" at (${Math.round(x0)}, ${Math.round(y1)}) leaves the ${width} × ${height} frame`);
           break;
         }
       }

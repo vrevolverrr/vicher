@@ -98,7 +98,8 @@ export class Plot3Chart {
     this.model = model;
     this.names = model.children.flatMap((layer) => (layer.type === 'Fn' ? [layer.label ?? layer.id ?? ''] : [])).filter(Boolean).join(', ');
     // Typeset now, while the owner waits for its renders: a step shown later then measures its labels whole.
-    for (const text of [model.xLabel, model.yLabel, model.zLabel]) if (text && !isPlain(text)) this.label(text, 'is-title');
+    for (const text of [model.xLabel, model.yLabel, model.zLabel]) if (text && !isPlain(text)) this.typesetLabel(text, 'is-title');
+    if (model.zLabel && !isPlain(model.zLabel)) this.typesetLabel(model.zLabel, 'is-title is-vertical');
     for (const layer of model.children) {
       const text = layer.type === 'Label' ? layer.text : layer.type !== 'Fn' ? layer.label : undefined;
       if (text && !isPlain(text)) this.label(text, layer.type === 'Label' ? '' : 'is-strong');
@@ -323,8 +324,9 @@ export class Plot3Chart {
     }
     for (const title of scene.titles) {
       keep(title.box);
-      if (isPlain(title.text)) svg('text', { x: title.at[0], y: title.at[1], 'text-anchor': title.anchor, class: 'vicher-plot-tick vicher-plot-title' }, root, title.text);
-      else this.place(this.label(title.text, 'is-title'), title.box.x + title.box.w / 2, title.box.y + title.box.h / 2);
+      if (title.vertical && isPlain(title.text)) svg('text', { x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', transform: `translate(${title.at[0]} ${title.at[1]}) rotate(-90)`, class: 'vicher-plot-tick vicher-plot-title' }, root, title.text);
+      else if (isPlain(title.text)) svg('text', { x: title.at[0], y: title.at[1], 'text-anchor': title.anchor, class: 'vicher-plot-tick vicher-plot-title' }, root, title.text);
+      else this.place(this.label(title.text, title.vertical ? 'is-title is-vertical' : 'is-title'), title.box.x + title.box.w / 2, title.box.y + title.box.h / 2);
     }
 
     const pending: (LabelBox & { text: string; strong: boolean })[] = [];
@@ -348,12 +350,20 @@ export class Plot3Chart {
   private size(text: string, modifier: string, px: number): { width: number; height: number } {
     const estimate = { width: textWidth(text, px), height: 14 };
     if (isPlain(text)) return estimate;
-    const box = this.label(text, modifier).getBoundingClientRect();
+    // Measured unturned and not marked as used: the frame shows only the labels it places.
+    const box = this.typesetLabel(text, modifier).getBoundingClientRect();
     return box.width ? { width: box.width, height: Math.max(14, box.height) } : estimate;
   }
 
-  /** A label with Markdown or maths, typeset once per text and reused by every frame. */
+  /** A label with Markdown or maths that this frame places. */
   private label(text: string, modifier: string): HTMLElement {
+    const el = this.typesetLabel(text, modifier);
+    this.shown.add(el);
+    return el;
+  }
+
+  /** A label with Markdown or maths, typeset once per text and reused by every frame, in the drawing so it can be measured. */
+  private typesetLabel(text: string, modifier: string): HTMLElement {
     const key = `${modifier}\n${text}`;
     let el = this.typeset.get(key);
     if (!el) {
@@ -362,7 +372,6 @@ export class Plot3Chart {
       this.typeset.set(key, el);
     }
     if (el.parentElement !== this.rich) this.rich.append(el);
-    this.shown.add(el);
     return el;
   }
 
