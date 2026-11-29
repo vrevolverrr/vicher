@@ -15,10 +15,7 @@ const KEEP_PX = 300;
 /** Point and layer labels are 12 px text (`.vicher-plot-label`), slightly wider when bold. */
 const LABEL_PX = 13;
 
-/**
- * The nearest ancestor outside the figure that scrolls (the chat pane), which the off-screen check watches; null for the
- * window. The figure's own wrapper scrolls sideways, and so computes as scrolling down too, but always holds the chart.
- */
+/** Starts outside the figure: its own wrapper scrolls sideways, so its `overflow-y` computes as scrolling too, yet it always holds the chart. */
 function scroller(el: HTMLElement): HTMLElement | null {
   for (let node = (el.closest('.vicher-figure') ?? el).parentElement; node; node = node.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
@@ -26,10 +23,6 @@ function scroller(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/**
- * Draws a 3D Plot: the box's back edges, the faces and the overlays on a canvas, and the axes, ticks and labels in SVG over it. The student turns it by
- * dragging or with the arrow keys. The canvas holds its bitmap only while the chart is the shown step's and near the view.
- */
 export class Plot3Chart {
   private readonly frame = div('vicher-plot-frame vicher-plot3-frame');
   private readonly canvas = createEl('canvas');
@@ -41,16 +34,13 @@ export class Plot3Chart {
   private names = '';
   private model?: Plot3Model;
   private colours?: Colours & { edge: string; box: string; halo: string; paper: string };
-  /** Overlay inks resolved from the theme, by CSS colour. */
   private readonly inks = new Map<string, string>();
   private observer?: IntersectionObserver;
   private near = true;
   private active = false;
   private raf: number | null = null;
   private drag?: { x: number; y: number; view: View };
-  /** The drawing's height for a width. */
   height: (width: number) => number = () => 300;
-  /** Draws a label's Markdown and maths; the owner typesets it. */
   writeLabel: (el: HTMLElement, text: string) => void = (el, text) => {
     el.textContent = text;
   };
@@ -172,7 +162,6 @@ export class Plot3Chart {
   repaint(): void {
     const model = this.model;
     if (!model) return;
-    // The frame's own width: laying out wider than it would cut off whatever lands past its edge.
     const width = Math.floor(this.el.clientWidth) || FALLBACK_WIDTH;
     const height = Math.round(this.height(width));
     this.frame.style.height = `${height}px`;
@@ -235,10 +224,6 @@ export class Plot3Chart {
     this.paintOverlays(context, scene.overlays, colours.halo, colours.paper);
   }
 
-  /**
-   * Lines, arrows and dots over the faces, each on a band of the background so a mark's colour reads on every height colour.
-   * On the canvas, not in SVG: a figure can hold thousands of points, and SVG rebuilt each frame of a turn takes seconds.
-   */
   private paintOverlays(context: CanvasRenderingContext2D, overlays: readonly Overlay[], halo: string, paper: string): void {
     context.lineCap = 'round';
     context.lineJoin = 'round';

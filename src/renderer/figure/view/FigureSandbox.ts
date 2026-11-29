@@ -2,7 +2,7 @@ import { LIMITS } from '@/renderer/figure/FigureData';
 import { SANDBOX_URL, WORKER_SOURCE } from '@/renderer/figure/sandboxSource';
 
 export type RunResult =
-  | { ok: true; payload: unknown } // untrusted: validateFigure reads it
+  | { ok: true; payload: unknown }
   | { ok: false; error: string; line?: number; repairable: boolean };
 
 const COULD_NOT_RUN = 'The figure could not run';
@@ -15,7 +15,6 @@ interface Queued {
   params: Record<string, unknown>;
   near: () => number;
   settle(result: RunResult): void;
-  /** Set once the run has gone back in the queue after the sandbox was reset under it. */
   retried?: boolean;
 }
 
@@ -28,10 +27,7 @@ type Plain = Record<string, unknown>;
 const isObject = (value: unknown): value is Plain => typeof value === 'object' && value !== null;
 const own = (object: Plain, key: string): unknown => (Object.hasOwn(object, key) ? object[key] : undefined);
 
-/**
- * Runs figure programs in one invisible `<iframe sandbox="allow-scripts">` with an opaque origin, each in a fresh Worker
- * the iframe starts. Never a Worker from plugin code: one started here has Node.
- */
+/** Never start a Worker from plugin code: one started here has Node. */
 export class FigureSandbox {
   private iframe?: HTMLIFrameElement;
   private starting?: Promise<void>;
@@ -43,7 +39,6 @@ export class FigureSandbox {
   private readonly queue: Queued[] = [];
   private readonly posted = new Map<number, Posted>();
 
-  /** Creates the iframe ahead of the first run, so its start hides under the stream. */
   warm(): void {
     void this.start();
   }
@@ -116,7 +111,6 @@ export class FigureSandbox {
     if (!this.listening) window.addEventListener('message', this.onMessage);
     this.listening = true;
     const iframe = createEl('iframe');
-    // Never allow-same-origin: it would make the iframe the plugin's own origin.
     iframe.setAttribute('sandbox', 'allow-scripts');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.tabIndex = -1;
@@ -146,7 +140,6 @@ export class FigureSandbox {
     });
     iframe.contentWindow?.postMessage({ type: 'source', source: WORKER_SOURCE }, '*');
     await ready;
-    // The probe is the sandbox's own code; a busy start-up gets the start-up deadline, not a program's.
     const payload = await new Promise<unknown>((reply, fail) => this.post({ kind: 'probe' }, { reply, fail }, LIMITS.startMs));
     if (this.iframe !== iframe) return;
     this.disabled = probeProblem(payload);
@@ -216,7 +209,6 @@ export class FigureSandbox {
   }
 }
 
-/** A run's reply as a result; an error envelope is checked before any of it is shown. */
 function readPayload(payload: unknown): RunResult {
   if (!isObject(payload) || !Object.hasOwn(payload, 'error')) return { ok: true, payload };
   const error = own(payload, 'error');
@@ -226,7 +218,6 @@ function readPayload(payload: unknown): RunResult {
   return { ok: false, error: message.slice(0, LIMITS.string), ...(Number.isInteger(line) && (line as number) > 0 ? { line: line as number } : {}), repairable: true };
 }
 
-/** Why figures must not run here, from what the probe saw inside a sandbox worker; undefined when it is safe. */
 function probeProblem(payload: unknown): string | undefined {
   if (!isObject(payload) || Object.hasOwn(payload, 'error')) return BLOCKED;
   if (own(payload, 'require') !== 'undefined' || own(payload, 'process') !== 'undefined' || own(payload, 'fetchBlocked') !== true) return NOT_ISOLATED;

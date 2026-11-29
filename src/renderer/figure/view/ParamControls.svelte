@@ -5,7 +5,6 @@
   import type { Markdown } from '@/renderer/figure/view/dom';
   import { formatFigure } from '@/renderer/figure/formatFigure';
 
-  /** The controls for a figure's params; `label` draws a label's text and maths, and each change reports the param's new value. */
   interface Props {
     params: readonly Param[];
     values: ReadonlyMap<string, unknown>;
@@ -156,7 +155,6 @@
     background: var(--background-modifier-active-hover);
   }
 
-  /* The weight stays the same when picked, so the segments do not change width and shift their neighbours. */
   .vicher-choice .vicher-choice-option[aria-pressed='true'] {
     background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
     color: var(--text-accent);

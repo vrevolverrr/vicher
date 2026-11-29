@@ -53,26 +53,14 @@ describe('Playback', () => {
     expect([button('play').disabled, range().disabled]).toEqual([true, true]);
   });
 
-  it('steps by the given step, and reports whether the move was forward', () => {
-    player.update(10, 4, { step: 2 });
+  it('moves one step on Next and Back', () => {
+    player.update(10, 4);
     flushSync();
 
     click(button('next'));
     click(button('back'));
 
-    expect(change.mock.calls).toEqual([[6, true], [4, false]]);
-  });
-
-  it('clamps a move to the ends', () => {
-    player.update(3, 2, { step: 5 });
-    flushSync();
-
-    click(button('next'));
-    expect(change).toHaveBeenLastCalledWith(3, true);
-    player.update(3, 1, { step: 5 });
-    flushSync();
-    click(button('back'));
-    expect(change).toHaveBeenLastCalledWith(0, false);
+    expect(change.mock.calls).toEqual([[5], [4]]);
   });
 
   it('moves to where the scrubber is dragged', () => {
@@ -82,7 +70,7 @@ describe('Playback', () => {
     range().value = '3';
     range().dispatchEvent(new Event('input', { bubbles: true }));
 
-    expect(change).toHaveBeenCalledWith(3, false);
+    expect(change).toHaveBeenCalledWith(3);
   });
 
   it('plays one step per interval, shows Pause meanwhile, and stops at the end', () => {
@@ -97,9 +85,9 @@ describe('Playback', () => {
     vi.advanceTimersByTime(499);
     expect(change).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(change).toHaveBeenLastCalledWith(1, true);
+    expect(change).toHaveBeenLastCalledWith(1);
     vi.advanceTimersByTime(500);
-    expect(change).toHaveBeenLastCalledWith(2, true);
+    expect(change).toHaveBeenLastCalledWith(2);
     flushSync();
 
     expect(button('play').getAttribute('aria-label')).toBe('Play');
@@ -107,15 +95,15 @@ describe('Playback', () => {
     expect(change).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back to 800 ms and one step for a bad interval or step', () => {
-    player.update(5, 0, { ms: -1, step: NaN });
+  it('falls back to 800 ms for a bad interval', () => {
+    player.update(5, 0, { ms: -1 });
     flushSync();
 
     click(button('play'));
     vi.advanceTimersByTime(799);
     expect(change).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(change).toHaveBeenCalledWith(1, true);
+    expect(change).toHaveBeenCalledWith(1);
   });
 
   it('pauses on a second Play, and on any move the student makes', () => {
@@ -141,7 +129,7 @@ describe('Playback', () => {
 
     click(button('play'));
 
-    expect(change).toHaveBeenCalledWith(0, false);
+    expect(change).toHaveBeenCalledWith(0);
   });
 
   it('does not play when there is nothing to step', () => {
@@ -179,7 +167,7 @@ describe('Playback', () => {
     range().dispatchEvent(space);
     expect(space.defaultPrevented).toBe(true);
     vi.advanceTimersByTime(100);
-    expect(change).toHaveBeenCalledWith(1, true);
+    expect(change).toHaveBeenCalledWith(1);
   });
 
   it('stops its timer when it is unmounted', () => {

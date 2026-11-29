@@ -1,14 +1,12 @@
 import { arrowHeads, div, lineInk, type Markdown, markData, type Marks, svg } from '@/renderer/figure/view/dom';
 import type { FigureNode } from '@/renderer/figure/FigureData';
 
-/** A link with its group's colour, since links draw after their step and without the figure. */
 export type Link = Extract<FigureNode, { type: 'Arrow' | 'Pointer' }> & Marks;
 type Box = { el: Element; l: number; t: number; r: number; b: number };
 
 /** A pointer is 20 px tall; the next one down sits this far below it. */
 export const POINTER_STEP = 22;
 
-/** A pointer's arrow and name, the arrow first unless the pointer stands left of what it points at. */
 export function pointerLabel(name: string | number, arrow: string, markdown: Markdown, nameFirst = false): HTMLElement {
   const label = div('vicher-figure-pointer');
   const text = createSpan();

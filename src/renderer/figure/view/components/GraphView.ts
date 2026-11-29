@@ -4,7 +4,6 @@ import type { NetworkLayout } from '@/renderer/figure/packages/network/layoutNet
 import type { ElementView } from '@/renderer/figure/view/components/ElementView';
 import { drawGraph } from '@/renderer/figure/view/drawGraph';
 
-/** One layout over every step the Graph is in, so nothing moves. */
 export const GraphView: ElementView<NodeOf<'Graph'>, NetworkLayout> = {
   prepare: (graphs) => layoutGraph(graphs),
   draw(el, graph, ctx) {

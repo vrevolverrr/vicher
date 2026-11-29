@@ -7,17 +7,14 @@
   import { onDestroy } from 'svelte';
   import { formatFigure } from '@/renderer/figure/formatFigure';
 
-  /** Back, Play, Next, a scrubber and a count, with the timer that Play runs. Shared by Player and figures with local snapshot state. */
   interface Props {
-    /** `forward` is true when Next or the timer advanced one step, the only moves a figure animates. */
-    change: (value: number, forward: boolean) => void;
+    change: (value: number) => void;
   }
 
   const { change }: Props = $props();
 
   let max = $state(0);
   let current = $state(0);
-  let step = $state(1);
   let offset = $state(0);
   let playing = $state(false);
   let compact = $state(false);
@@ -26,18 +23,16 @@
 
   const total = $derived(formatFigure(max + offset));
 
-  /** Non-finite or non-positive `ms` and `step` fall back to 800 and 1. `offset` shifts only the displayed count. */
-  export function update(newMax: number, newCurrent: number, options: { ms?: number; step?: number; offset?: number } = {}): void {
-    const { ms = NaN, step: newStep = NaN, offset: newOffset = 0 } = options;
+  /** A non-finite or non-positive `ms` falls back to 800. `offset` shifts only the displayed count. */
+  export function update(newMax: number, newCurrent: number, options: { ms?: number; offset?: number } = {}): void {
+    const { ms = NaN, offset: newOffset = 0 } = options;
     max = Math.max(0, Number.isFinite(newMax) ? newMax : 0);
     current = newCurrent;
     interval = Number.isFinite(ms) && ms > 0 ? ms : 800;
-    step = Number.isFinite(newStep) && newStep > 0 ? newStep : 1;
     offset = newOffset;
     if (max === 0) stop();
   }
 
-  /** Only Play shows, drawn as a dot in the step list's column. */
   export function playOnly(on: boolean): void {
     compact = on;
   }
@@ -48,18 +43,18 @@
     playing = false;
   }
 
-  function move(to: number, forward: boolean): void {
+  function move(to: number): void {
     current = Math.min(max, Math.max(0, to));
-    change(current, forward);
+    change(current);
   }
 
   function toggle(): void {
     if (timer !== null) return stop();
     if (max === 0) return;
-    if (current >= max) move(0, false);
+    if (current >= max) move(0);
     playing = true;
     timer = window.setInterval(() => {
-      move(current + step, true);
+      move(current + 1);
       if (current >= max) stop();
     }, interval);
   }
@@ -70,13 +65,13 @@
 </script>
 
 <div class={['vicher-player', { 'is-play-only': compact }]}>
-  <button class="vicher-player-button is-back" type="button" title="Back" aria-label="Back" disabled={current <= 0} onclick={() => { stop(); move(current - step, false); }}>
+  <button class="vicher-player-button is-back" type="button" title="Back" aria-label="Back" disabled={current <= 0} onclick={() => { stop(); move(current - 1); }}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" /></svg>
   </button>
   <button class="vicher-player-button is-play" type="button" title={playing ? 'Pause' : 'Play'} aria-label={playing ? 'Pause' : 'Play'} disabled={max === 0} onclick={toggle}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d={playing ? PAUSE : PLAY} fill="currentColor" /></svg>
   </button>
-  <button class="vicher-player-button is-next" type="button" title="Next" aria-label="Next" disabled={current >= max} onclick={() => { stop(); move(current + step, true); }}>
+  <button class="vicher-player-button is-next" type="button" title="Next" aria-label="Next" disabled={current >= max} onclick={() => { stop(); move(current + 1); }}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" /></svg>
   </button>
   <!-- A button already takes Space; on the scrubber it would otherwise do nothing. -->
@@ -84,11 +79,11 @@
     type="range"
     min="0"
     {max}
-    {step}
+    step="1"
     aria-label="Position"
     disabled={max === 0}
     style:--vicher-progress="{max ? (current / max) * 100 : 0}%"
-    oninput={(event) => { stop(); move(Number(event.currentTarget.value), false); }}
+    oninput={(event) => { stop(); move(Number(event.currentTarget.value)); }}
     onkeydown={(event) => {
       if (event.key !== ' ') return;
       event.preventDefault();
@@ -186,7 +181,6 @@
     white-space: nowrap;
   }
 
-  /* The full player is its own card, like the figure's, so its controls and track read as one object. */
   .vicher-player:not(.is-play-only) {
     container-type: inline-size;
     width: min(100%, 32em);
@@ -210,7 +204,6 @@
     display: none;
   }
 
-  /* Play sits in the stepper's column, drawn like one of its dots. */
   .vicher-player.is-play-only .vicher-player-button {
     width: 24px;
     height: 24px;

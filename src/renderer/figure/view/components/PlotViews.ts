@@ -5,7 +5,6 @@ import type { DrawContext, Drawn, ElementView } from '@/renderer/figure/view/com
 import { PlotChart } from '@/renderer/figure/view/PlotChart';
 import { Plot3Chart } from '@/renderer/figure/view/Plot3Chart';
 
-/** The chart's element, as wide as the pane, inside the canvas card `el`. */
 function frame(el: HTMLElement, id: string | undefined, ctx: DrawContext): HTMLElement {
   el.className = 'vicher-figure-canvas';
   const plot = ctx.mark(ctx.child('vicher-figure-plot', el), id);
@@ -38,9 +37,7 @@ export const PlotView: ElementView<NodeOf<'Plot'>> = {
 export const Plot3View: ElementView<NodeOf<'Plot3'>> = {
   draw(el, node, ctx) {
     const plot = frame(el, node.id, ctx);
-    // The angle the student turned it to, kept across steps and param reruns.
     const chart = new Plot3Chart(plot, ctx.keep<View>('view'));
-    // Taller than a 2D Plot: the box must fit every angle it turns to.
     chart.height = (width) => Math.min(420, width * 0.75);
     chart.writeLabel = ctx.markdown;
     chart.render(plot3Model(node, ctx.colorOf));

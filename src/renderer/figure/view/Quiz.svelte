@@ -16,10 +16,7 @@
   import type { FigureNode } from '@/renderer/figure/FigureData';
   import type { Markdown } from '@/renderer/figure/view/dom';
 
-  /**
-   * A multiple-choice check: Submit marks the answer and sends it as the student's next message through `send`.
-   * `answers` holds what was sent, by id or question, so a redraw shows the Quiz still answered.
-   */
+  /** `answers` holds what was sent, by id or question, so a redraw shows the Quiz still answered. */
   interface Props {
     quiz: Extract<FigureNode, { type: 'Quiz' }>;
     markdown: Markdown;
@@ -32,7 +29,6 @@
   const right = $derived(quiz.options.indexOf(quiz.correct));
   // A param can change the question or its answer under the same id; a saved answer belongs only to the same quiz.
   const key = $derived(JSON.stringify([quiz.id, quiz.question, quiz.options, quiz.correct]));
-  // The Quiz is drawn once per figure draw, so what a prop held when it mounted is what these start from.
   /* svelte-ignore state_referenced_locally */
   let chosen = $state<number | null>(answers.get(key) ?? null);
   /* svelte-ignore state_referenced_locally */
@@ -80,7 +76,6 @@
 </div>
 
 <style>
-  /* The stack's gap alone spaces the blocks, so the paragraph margins at a text block's edges would double it. */
   .vicher-quiz-question > :global(:first-child),
   .vicher-quiz-question > :global(:first-child) > :global(:first-child),
   .vicher-quiz-feedback > :global(:first-child),
@@ -137,7 +132,6 @@
     min-width: 0;
   }
 
-  /* A round mark in front of each option. Picked, it fills with a dot; marked, it becomes a tick or a cross. */
   .vicher-quiz .vicher-quiz-option::before {
     content: '';
     flex: none;

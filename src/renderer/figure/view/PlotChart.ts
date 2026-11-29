@@ -49,28 +49,22 @@ function runs(points: readonly Point[]): [number, number][][] {
   return out;
 }
 
-/** Draws a `PlotModel` as SVG at the width its element has. */
 export class PlotChart {
   private readonly legend = div('vicher-plot-legend');
   private readonly frame = div('vicher-plot-frame');
   private readonly canvas = svg('svg', { role: 'img', class: 'vicher-plot-svg' });
-  /** Labels with Markdown or maths, which SVG text cannot typeset, as HTML over the drawing. */
   private readonly rich = div('vicher-plot-rich');
   private readonly tip = div('vicher-plot-tip');
-  /** What is on screen, and the plot it is moving toward. */
   private shown: ResolvedModel | null = null;
   private target: ResolvedModel | null = null;
   private raf: number | null = null;
   private last = 0;
-  /** The drawing's height for a width; a plot is 300 pixels tall unless its owner sizes it. */
   height: (width: number) => number = () => HEIGHT;
-  /** Draws a legend label; the owner can typeset its Markdown and maths. */
   writeLabel: (el: HTMLElement, text: string) => void = (el, text) => {
     el.textContent = text;
   };
   /** Each label as drawn, written once: the legend shows it and the tooltip copies it, whether or not the legend lists it. */
   private readonly labels = new Map<string, HTMLElement>();
-  /** Plot labels and axis titles typeset over the drawing, by modifier and text, so a repaint only moves them. */
   private readonly typesetLabels = new Map<string, HTMLElement>();
   private legendKey = '';
 
@@ -97,7 +91,6 @@ export class PlotChart {
     }
   }
 
-  /** Paints the plot on screen again at the width its frame has now. */
   repaint(): void {
     if (this.shown) this.paint(this.shown, this.raf === null);
   }
@@ -108,7 +101,6 @@ export class PlotChart {
     this.target = null;
   }
 
-  /** Moves the plot on screen a share of the way to its target. Chasing a target that keeps changing, as a slider does, stays smooth. */
   private readonly step = (now: number): void => {
     const { shown, target } = this;
     if (!shown || !target) return;
@@ -148,7 +140,6 @@ export class PlotChart {
     root.replaceChildren();
     this.rich.replaceChildren();
     this.tip.hidden = true;
-    // A label, not an SVG <title>, which the browser would also show as a tooltip over the whole plot.
     root.setAttribute('aria-label', model.yLabel ? `Plot of ${model.yLabel}` : 'Plot');
     for (const [name, value] of Object.entries({ viewBox: `0 0 ${width} ${height}`, width, height })) root.setAttribute(name, String(value));
 
@@ -201,8 +192,6 @@ export class PlotChart {
             ? lower.filter(([x]) => x >= first[0] && x <= last[0]).reverse()
             : [[last[0], layer.base], [first[0], layer.base]] as [number, number][];
           if (!back.length) continue;
-          // A rectangle may be a bar or a window over a curve, and nothing in it says which: both are a light fill that shows
-          // what is behind, with an outline that keeps neighbours of one colour apart. A curve is the outline of the area under it.
           markData(svg('path', { d: `${path(run)}L${path(back).slice(1)}Z`, fill: color, 'fill-opacity': layer.bar ? 0.3 : 0.18, stroke: layer.bar ? (layer.state ? 'var(--text-normal)' : color) : layer.state ? color : undefined, class: 'vicher-plot-area' }, target), layer);
         }
       } else if (layer.kind === 'line') {
@@ -262,7 +251,6 @@ export class PlotChart {
     if (!cats && interactive) this.addHover(model, colors, { x0, x1, y0, y1, margin, pw, ph, sx, sy });
   }
 
-  /** Lines, areas and bars take the next series colour unless the model names one; a dot or rule defaults to the ink, and a named set of dots takes one colour. */
   private assignColors(layers: readonly Layer[]): string[] {
     let next = 1;
     let bars: string | undefined;
@@ -273,7 +261,6 @@ export class PlotChart {
       // Unnamed bars are one series, such as the rectangles of a Riemann sum.
       if (layer.kind === 'area' && layer.bar && !layer.label) return (bars ??= seriesColor(next++));
       if (layer.kind === 'note') return 'var(--text-normal)';
-      // Unnamed Shapes are usually one kind of thing, such as 20 confidence intervals, so a colour is for the one that differs.
       if (layer.kind === 'line' && layer.neutral) return 'var(--text-muted)';
       if (layer.series !== undefined) return seriesColor(layer.series);
       if (layer.kind === 'dot' && layer.name) return sets.get(layer.name) ?? sets.set(layer.name, seriesColor(next++)).get(layer.name)!;
@@ -299,7 +286,6 @@ export class PlotChart {
     }
     // A single entry the y-axis title already names only repeats it.
     if (entries.length === 1 && yLabel?.toLowerCase().includes(entries[0][0].toLowerCase())) entries.length = 0;
-    // Paint runs every animation frame; typesetting a label each time would be wasted work.
     const legendKey = JSON.stringify(entries);
     if (legendKey === this.legendKey) return;
     this.legendKey = legendKey;
@@ -316,7 +302,6 @@ export class PlotChart {
     return label;
   }
 
-  /** A label written by the owner in an HTML box over the drawing, once per text, for `place` or the label placement to position. */
   private typeset(text: string, modifier: string): HTMLElement {
     const key = `${modifier}\n${text}`;
     let el = this.typesetLabels.get(key);

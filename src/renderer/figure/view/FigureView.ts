@@ -27,13 +27,10 @@ export interface FigureHost {
 
 export type FigureOutcome = { drawn: true } | { drawn: false; error: string; repairable: boolean };
 
-/** How long Play shows each step: long enough to read its caption. */
 const STEP_MS = 2000;
 
-/** How long a resize must rest before hidden steps repaint at the new width. */
 const SETTLE_MS = 150;
 
-/** The most steps listed beside a figure; more show one caption at a time. */
 const MAX_LISTED = 6;
 
 const FALLBACK_WIDTH = 480;
@@ -53,9 +50,7 @@ function mathParts(markdown: string): (string | { tex: string; display: boolean 
   }, TYPESET_MATH);
   return plain ? parts : undefined;
 }
-/** Runs per param when fitting a Diagram's frame to its range. */
 const RANGE_SAMPLES = 12;
-/** A param's values to fit a Diagram's frame to: every choice, a slider's ends and evenly spaced steps between. */
 function rangeOf(param: Param): unknown[] {
   if (param.kind === 'choice') return [...param.options];
   if (param.kind === 'text') return [];
@@ -66,7 +61,6 @@ function rangeOf(param: Param): unknown[] {
 /** The px size of a Graph's text, as `styles.css` sets it. */
 const GRAPH_FONT = 13;
 
-/** One step's drawing, and what must be repainted when the figure's width changes. */
 interface StepView {
   el: HTMLElement;
   links: Link[];
@@ -77,14 +71,12 @@ interface StepView {
 /** One element drawn in one step; `key` names the element across steps. */
 type Instance = { key: string; view: StepView; drawn?: Drawn };
 
-/** What drawing one figure needs, shared by its steps. */
 interface Drawing {
   markdown: (el: HTMLElement, text: string | number) => void;
   tex: (el: HTMLElement, tex: string) => void;
   prepared: Map<string, unknown>;
   lanes: Map<string, Lane>;
   colorOf: ColorOf;
-  /** Every element drawn, by key, so one can have its other steps repaint. */
   instances: Map<string, Instance[]>;
 }
 
@@ -92,7 +84,6 @@ const live = new Set<FigureView>();
 let themeObserver: MutationObserver | undefined;
 let dark = false;
 
-/** Obsidian switches themes by the body's class; every live figure redraws its TeX colours then. */
 function watchTheme(view: FigureView): void {
   live.add(view);
   if (themeObserver || typeof MutationObserver === 'undefined') return;
@@ -120,7 +111,6 @@ function walk(root: FigureNode, visit: (node: FigureNode, key: string) => void):
 
 const viewOf = (type: string): ElementView<FigureNode> | undefined => (Object.hasOwn(VIEWS, type) ? VIEWS[type as DrawnType] : undefined);
 
-/** Runs one figure program in the sandbox, validates what it returns and draws it: every step at once in one grid cell, the current one shown. */
 export class FigureView {
   readonly el: HTMLElement;
   private readonly controller = new AbortController();
@@ -147,9 +137,7 @@ export class FigureView {
   private readonly colours = new Map<string, Rgb>();
   /** What each Markdown string rendered to, so a redraw that shows it again copies it instead of typesetting it again. */
   private readonly rendered = new Map<string, DocumentFragment>();
-  /** What each element's view prepared, by key, given to its next prepare so a frame stays anchored as params change. */
   private readonly prepared = new Map<string, unknown>();
-  /** State each element's view keeps across steps and param reruns, by key and name. */
   private readonly keeps = new Map<string, unknown>();
   /** Every colour this figure has shown, so a param change does not repaint a name. */
   private named: ReadonlyMap<string, Color> = new Map();
@@ -181,7 +169,6 @@ export class FigureView {
     return { drawn: true };
   }
 
-  /** Replaces the figure with the error card: the sentence, and the source collapsed under it. */
   showError(error: string, source: string): void {
     this.clear();
     this.params = undefined;
@@ -206,7 +193,6 @@ export class FigureView {
     this.clear();
   }
 
-  /** Redraws with the theme's colours, which figure TeX holds as literals. */
   retheme(): void {
     this.colours.clear();
     if (this.figure && this.body?.isConnected) void this.draw(this.figure, true);
@@ -226,7 +212,6 @@ export class FigureView {
     return valid.ok ? { ok: true, figure: valid.figure } : { ok: false, error: valid.error, repairable: true };
   }
 
-  /** Resolves once the figure is within a screen of the viewport, or at once where that cannot be watched. */
   private visible(): Promise<void> {
     const Observer = this.el.ownerDocument.defaultView?.IntersectionObserver;
     if (!Observer) return Promise.resolve();
@@ -271,10 +256,6 @@ export class FigureView {
     renders.push(this.host.renderMarkdown(el, markdown).then(remember));
   }
 
-  /**
-   * Runs the program across each param's range, so what a view such as a Diagram's prepares holds every value the student
-   * can pick and its frame never moves as they pick one. Redraws if that changed it.
-   */
   private async fitRange(figure: FigureData): Promise<void> {
     let ranged = false;
     for (const step of figure.steps) walk(step.root, (node) => (ranged ||= viewOf(node.type)?.holdsRange === true));
@@ -451,7 +432,6 @@ export class FigureView {
     }
     if (figure.steps.length > 1) {
       playback = mount(Playback, { target: side, props: { change: (index) => this.show(index) } });
-      // The list already shows where the student is and moves on a click, so the player keeps only Play.
       playback.playOnly(listed);
       flushSync();
     }
@@ -577,7 +557,6 @@ export class FigureView {
     }
   }
 
-  /** The width a Plot, Graph or Diagram draws at: the pane's, less the padding and border of the card around it. */
   private canvasWidth(): number {
     const probe = this.el.appendChild(div('vicher-figure-canvas'));
     const style = getComputedStyle(probe);
@@ -586,7 +565,6 @@ export class FigureView {
     return (Math.floor(this.el.clientWidth) || FALLBACK_WIDTH) - (inset || 0);
   }
 
-  /** A colour's theme value, ink or fill, read from a probe element: the custom property's own text is not a colour. */
   private colour(color: Color, fill: boolean): Rgb {
     const name = `--vicher-figure-${fill ? 'fill' : 'color'}-${color}`;
     let rgb = this.colours.get(name);
@@ -636,7 +614,6 @@ export class FigureView {
     for (const step of this.steps) for (const el of step.el.querySelectorAll<HTMLElement>('[data-figure-id]')) el.style.removeProperty('min-width');
   }
 
-  /** Draws blocks into `parent` by their views; links wait for the step to be laid out. */
   private drawBlocks(nodes: readonly FigureNode[], parent: HTMLElement, view: StepView, drawing: Drawing, marksOf: (id: string) => Marks, keys: ReadonlyMap<FigureNode, string>): void {
     for (const node of nodes) {
       if (isLink(node)) {
@@ -692,7 +669,6 @@ function destroy(steps: readonly StepView[]): void {
   for (const step of steps) for (const drawn of step.drawn) drawn.destroy?.();
 }
 
-/** Room each element a Pointer can mark keeps for its pointers, over every step, on the side its definition names. */
 function pointerLanes(figure: FigureData): Map<string, Lane> {
   const lanes = new Map<string, Lane>();
   for (const step of figure.steps) {

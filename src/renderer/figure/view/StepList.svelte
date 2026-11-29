@@ -2,10 +2,6 @@
   import type { Step } from '@/renderer/figure/FigureData';
   import type { Markdown } from '@/renderer/figure/view/dom';
 
-  /**
-   * Every step as a numbered vertical list: the current one marked and announced, any one picked by a click. `single` shows
-   * only the current step, as a caption; the others stay in its grid cell, so the tallest keeps its height.
-   */
   interface Props {
     steps: readonly Pick<Step, 'caption' | 'heading'>[];
     write: Markdown;
@@ -95,7 +91,6 @@
     outline-offset: 2px;
   }
 
-  /* Lifted so the lowercase text, not its line box, centres on the dot. */
   .vicher-step-text {
     flex: 1;
     min-width: 0;
@@ -113,7 +108,6 @@
     margin: 0;
   }
 
-  /* With a heading, the caption is the detail under it: smaller, and muted while its step is current. */
   .vicher-step-heading {
     font-weight: var(--font-semibold);
   }
@@ -128,7 +122,6 @@
     color: var(--text-muted);
   }
 
-  /* One caption at a time: every step in one grid cell, so the tallest keeps its height, and only the current one shows. */
   .vicher-steps.is-single > .vicher-steps-list {
     display: grid;
   }
@@ -147,7 +140,6 @@
     display: none;
   }
 
-  /* A step shown here was hidden a moment ago, so it must not fade in from the dimmed colours of a step not yet reached. */
   .vicher-steps.is-single :is(.vicher-step-button, .vicher-step-dot) {
     transition: none;
   }
@@ -165,7 +157,6 @@
     flex: 0 1 auto;
   }
 
-  /* A one-step figure has nothing to count. */
   .vicher-steps .vicher-step:only-child .vicher-step-dot {
     display: none;
   }

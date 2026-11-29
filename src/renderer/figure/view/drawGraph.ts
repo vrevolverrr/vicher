@@ -10,7 +10,6 @@ function position(el: HTMLElement, p: Point): void {
   el.style.transform = `translate(${p.x}px, ${p.y}px)`;
 }
 
-/** Draws one step of a Graph at the places `layout` gives; nodes and edges absent from this step are hidden. */
 export function drawGraph(parent: HTMLElement, graph: Graph, layout: NetworkLayout, marksOf: (id: string) => Marks, markdown: Markdown): void {
   const surface = parent.appendChild(div('vicher-figure-graph'));
   if (graph.id) surface.dataset.figureId = graph.id;

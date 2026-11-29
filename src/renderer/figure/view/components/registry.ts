@@ -11,7 +11,6 @@ import { SeqView } from '@/renderer/figure/view/components/SeqView';
 import { TableView } from '@/renderer/figure/view/components/TableView';
 import { NodeView, TexView, TextView } from '@/renderer/figure/view/components/TextViews';
 
-/** The core draws links after a step is laid out; every other block has a view. */
 export type DrawnType = Exclude<FigureNode['type'], (typeof LINK_NAMES)[number]>;
 
 export const VIEWS: { [K in DrawnType]: ElementView<NodeOf<K>> } = {

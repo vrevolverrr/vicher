@@ -3,7 +3,6 @@ import { diagramExtent, type Extent, type Room, widen } from '@/renderer/figure/
 import type { ElementView } from '@/renderer/figure/view/components/ElementView';
 import { drawDiagram } from '@/renderer/figure/view/drawDiagram';
 
-/** Every step of a Diagram shares one extent, grown over earlier draws, and the most room past its border any step needs. */
 export const DiagramView: ElementView<NodeOf<'Diagram'>, Extent> = {
   prepare: (diagrams, kept) => diagrams.reduce<Extent | undefined>((extent, diagram) => diagramExtent(diagram, extent), kept)!,
   holdsRange: true,
