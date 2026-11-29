@@ -6,7 +6,7 @@ export const LIMITS = {
   steps: 64, elementsPerStep: 4000, elementsPerFigure: 20000, string: 2000, text: 512 * 1024,
   tableRows: 64, tableColumns: 16, anchorsPerStep: 64, seqItems: 128, graphNodes: 128, graphEdges: 512,
   layers: 256, layerPoints: 2000, shapePoints: 256, params: 8, options: 12, quizOptions: 8,
-  depth: 32, cloneDepth: 80, source: 64 * 1024, runMs: 2000, replyWaitMs: 2500, workers: 4,
+  depth: 32, cloneDepth: 80, source: 64 * 1024, runMs: 2000, deadSandboxMs: 2500, workers: 4,
   figuresPerReply: 4, repairError: 500, fnSamples: 161, cloneVisits: 2_000_000, startMs: 5000,
   surfaceCells: 48, surfaces: 4, groupName: 60, groups: 8, diagramTallness: 3,
 } as const;
@@ -26,8 +26,8 @@ export interface FigureData {
   colors: ReadonlyMap<string, Color>;
   /** The groups the key lists, as first seen. */
   key: readonly string[];
-  /** The groups drawn only as lines, which the key marks with a line and not a box. */
-  strokes: ReadonlySet<string>;
+  /** The key marks these with a line, not a box. */
+  lineOnlyGroups: ReadonlySet<string>;
   params: readonly Param[];
   steps: readonly Step[];
 }

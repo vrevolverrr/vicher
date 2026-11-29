@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 
 const TIMEOUT_MS = 60_000;
-/** How long a complete result must sit unchanged before a CLI that has not exited is taken to be stuck. */
 const SETTLED_MS = 1_000;
 
 /** Output that ends a command: an eval's `=> …` line, or the JSON a `dev:` command prints. */
@@ -47,10 +46,8 @@ export async function obsidian(vault: string | undefined, ...args: string[]): Pr
   return result ? result[1] : out;
 }
 
-/** Evaluates `code` in the vault's window; a value it returns comes back as a string. */
 export const evalIn = (vault: string | undefined, code: string): Promise<string> => obsidian(vault, 'eval', `code=${code}`);
 
-/** Evaluates an expression whose value is JSON-serialisable, awaiting it if it is a promise. */
 export async function evalJson<T>(vault: string | undefined, expression: string): Promise<T> {
   const out = await evalIn(vault, `(async () => JSON.stringify((await (${expression})) ?? null))()`);
   return JSON.parse(out) as T;

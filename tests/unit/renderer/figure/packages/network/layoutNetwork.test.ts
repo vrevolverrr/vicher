@@ -1,9 +1,9 @@
-import { layoutNetwork } from '@/renderer/figure/packages/network/layoutNetwork';
+import { LABEL_AIR, layoutNetwork } from '@/renderer/figure/packages/network/layoutNetwork';
 
 type Box = { x: number; y: number; width: number; height: number };
 const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 /** A label's text with its own 4 px of background: its box less the padding the layout sizes it with. */
-const ink = (box: Box): Box => ({ x: box.x + 8, y: box.y + 6, width: box.width - 16, height: box.height - 12 });
+const ink = (box: Box): Box => ({ x: box.x + LABEL_AIR.x, y: box.y + LABEL_AIR.y, width: box.width - 2 * LABEL_AIR.x, height: box.height - 2 * LABEL_AIR.y });
 const centre = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
 /** Points along a drawn path of `M`, `L` and `Q` commands. */
 function trace(path: string): Box[] {

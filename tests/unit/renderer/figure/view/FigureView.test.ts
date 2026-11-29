@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { flushSync } from 'svelte';
 import type { FigureSandbox, RunResult } from '@/renderer/figure/view/FigureSandbox';
-import { type FigureHost, FigureView } from '@/renderer/figure/view/FigureView';
+import { type FigureHost, FigureView, MAX_LISTED_STEPS } from '@/renderer/figure/view/FigureView';
 
 type El = { type: string; props: Record<string, unknown>; children: unknown[] };
 const el = (type: string, props: Record<string, unknown> = {}, ...children: unknown[]): El => ({ type, props, children });
@@ -165,7 +165,7 @@ describe('FigureView', () => {
 
   it('shows a figure too long to list as one numbered caption that Tab skips', async () => {
     // Repeated captions still take each step's number.
-    const frames = Array.from({ length: 7 }, (_, i) => ({ caption: 'same', root: el('Node', { label: String(i) }) }));
+    const frames = Array.from({ length: MAX_LISTED_STEPS + 1 }, (_, i) => ({ caption: 'same', root: el('Node', { label: String(i) }) }));
     const view = new FigureView(document.body, host(), sandbox(() => payload(frames)));
     await expect(view.run('src')).resolves.toEqual({ drawn: true });
     view.el.querySelector<HTMLButtonElement>('button[aria-label="Next"]')!.click();

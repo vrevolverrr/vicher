@@ -1,5 +1,5 @@
 import { angleMark, dimensionMark, rightAngleMark, tickMarks } from '@/renderer/figure/packages/diagram/marks';
-import { bounds, type Extent, pointsOf, type Room, widen } from '@/renderer/figure/packages/diagram/diagramExtent';
+import { bounds, type Extent, pointsOf, type Overhang, widen } from '@/renderer/figure/packages/diagram/diagramExtent';
 import type { DiagramLayer, FigureNode, Point } from '@/renderer/figure/FigureData';
 import { CROSSING_MARGIN, type LabelBox, placeLabels } from '@/renderer/figure/placeLabels';
 
@@ -21,7 +21,7 @@ export interface DiagramLayout {
   marks: DiagramMark[];
   labels: { layer: DiagramLayer; x: number; y: number }[];
   frame: { x0: number; y0: number; x1: number; y1: number };
-  needed: Room;
+  needed: Overhang;
 }
 
 export type LabelSize = { width: number; height: number };
@@ -31,7 +31,7 @@ export const estimateLabel = (text: string): LabelSize => ({ width: text.length 
 export const labelOf = (layer: DiagramLayer): string | undefined => (layer.type === 'Label' ? layer.text : 'label' in layer ? layer.label : undefined);
 
 /** Lays out `extent` within `available` pixels of width, with data y pointing up. */
-export function layoutDiagram(diagram: Diagram, extent: Extent, available: number, sizes: ReadonlyMap<DiagramLayer, LabelSize>, sharedRoom?: Room): DiagramLayout {
+export function layoutDiagram(diagram: Diagram, extent: Extent, available: number, sizes: ReadonlyMap<DiagramLayer, LabelSize>, sharedOverhang?: Overhang): DiagramLayout {
   const [x0, y0, x1, y1] = extent;
   available = Math.max(160, available) - 2 * PAD;
   const scale = Math.min(available / (x1 - x0), (MAX_HEIGHT - 2 * PAD) / (y1 - y0));
@@ -124,14 +124,14 @@ export function layoutDiagram(diagram: Diagram, extent: Extent, available: numbe
   const labelOverflow = Math.max(0, ...labels.map((item) => item.height)) + LABEL_GAP * 2;
   const dots = marks.flatMap((mark) => (mark.shape === 'circle' && (mark.className === 'is-point' || mark.className === 'is-ring') ? [{ x0: mark.cx - mark.r - 1, y0: mark.cy - mark.r - 1, x1: mark.cx + mark.r + 1, y1: mark.cy + mark.r + 1 }] : []));
   const placed = placeLabels(labels, { ...outer, y0: outer.y0 - labelOverflow, y1: outer.y1 + labelOverflow }, lines, dots.length > MAX_DOTS_LABELS_AVOID ? [] : dots);
-  const needed: Room = {
+  const needed: Overhang = {
     left: Math.max(left, -Math.min(0, ...placed.map((at) => at.x))),
     right: Math.max(right, Math.max(width, ...placed.map((at, i) => at.x + labels[i].width)) - width),
     top: Math.max(top, -Math.min(0, ...placed.map((at) => at.y))),
     bottom: Math.max(bottom, Math.max(height, ...placed.map((at, i) => at.y + labels[i].height)) - height),
   };
-  const room = widen(needed, sharedRoom);
-  const frame = { x0: -room.left, y0: -room.top, x1: width + room.right, y1: height + room.bottom };
+  const overhang = widen(needed, sharedOverhang);
+  const frame = { x0: -overhang.left, y0: -overhang.top, x1: width + overhang.right, y1: height + overhang.bottom };
   return { marks, labels: placed.map((at, i) => ({ layer: labels[i].layer, x: at.x - frame.x0, y: at.y - frame.y0 })), frame, needed };
 }
 
@@ -142,7 +142,7 @@ function sideAwayFrom(centre: Point, from: Point, to: Point): -1 | 1 {
   return -dy * (centre[0] - (from[0] + to[0]) / 2) + dx * (centre[1] - (from[1] + to[1]) / 2) > 0 ? -1 : 1;
 }
 
-function overhangOf(lines: readonly (readonly [number, number])[][], width: number, height: number): Room {
+function overhangOf(lines: readonly (readonly [number, number])[][], width: number, height: number): Overhang {
   const [x0, y0, x1, y1] = bounds(lines.flat());
   return {
     left: Math.max(0, PAD - Math.min(PAD, x0)),

@@ -1,5 +1,4 @@
-import { categoriesOf } from '@/renderer/figure/packages/plot/mixModel';
-import { barSteps, niceDomain } from '@/renderer/figure/packages/plot/plotMath';
+import { niceDomain } from '@/renderer/figure/packages/plot/plotMath';
 import type { PlotModel } from '@/renderer/figure/packages/plot/PlotModel';
 
 const OVERFLOW_SAFE = 1e300;
@@ -31,7 +30,6 @@ export function fitRange(values: readonly number[], spread: readonly number[] = 
 }
 
 export function fitY(model: PlotModel): [number, number] {
-  const categories = categoriesOf(model.x) !== null;
   const values: number[] = [];
   const see = (v: number | null | undefined): void => {
     if (v != null && Number.isFinite(v)) values.push(v);
@@ -39,10 +37,8 @@ export function fitY(model: PlotModel): [number, number] {
   for (const layer of model.layers) {
     if (layer.kind === 'line') layer.points.forEach((p) => see(p[1]));
     else if (layer.kind === 'area') { layer.points.forEach((p) => see(p[1])); layer.lower?.forEach((p) => see(p[1])); if (!layer.lower) see(layer.base); }
-    else if (layer.kind === 'bars') { for (const step of barSteps(layer.values, layer.mode)) { see(step.from); see(step.to); } see(0); }
     else if (layer.kind === 'dot') see(layer.y);
-    else if (layer.kind === 'rule' && layer.axis === 'y') see(layer.at);
-    else if (layer.kind === 'note' && !categories) see(layer.y);
+    else if (layer.kind === 'note') see(layer.y);
     else if (layer.kind === 'arrow') { see(layer.from[1]); see(layer.to[1]); }
   }
   return fitRange(values);

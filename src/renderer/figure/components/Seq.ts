@@ -13,5 +13,5 @@ export const Seq = component({
       .withPromptNote('`index` shows 0, 1, 2… above the cells, or an array of labels.'),
     ...keyedMarks,
   },
-  pointable: (seq) => seq.items.map((item) => item.id),
+  pointerLaneIds: (seq) => seq.items.map((item) => item.id),
 });

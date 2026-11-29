@@ -1,6 +1,5 @@
 import { runFigure } from './runProgram';
 
-/** A program that escapes `node:vm` to the child's `process` and shows what `body` finds there. */
 const escaped = (body: string): string => `const process = this.constructor.constructor('return process')();
 export default () => <Text text={String((() => { try { return ${body}; } catch (error) { return error.code; } })())} />;`;
 const shown = async (source: string): Promise<unknown> => {

@@ -11,8 +11,6 @@ import { validateFigure } from '@/renderer/figure/validateFigure';
 import { runFigureWorker } from '../../tests/runFigureWorker';
 
 vi.mock('obsidian', () => ({ Notice: vi.fn() }));
-// jsdom has no structuredClone; figure data is plain JSON.
-globalThis.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
 
 type Diagram = Extract<FigureNode, { type: 'Diagram' }>;
 
@@ -49,7 +47,6 @@ test('drawDiagram on the visuals demo incline, at every slider angle', async () 
     placing += performance.now() - start;
     return out;
   });
-  // Labels are rendered by Obsidian in the app and cached per text, so this times layout and DOM only.
   const markdown = (box: HTMLElement, text: string | number): void => void (box.textContent = String(text));
   const el = document.body.appendChild(document.createElement('div'));
   const rows: Record<string, number>[] = [];

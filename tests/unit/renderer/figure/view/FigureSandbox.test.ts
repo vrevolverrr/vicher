@@ -142,7 +142,7 @@ describe('FigureSandbox', () => {
     const side = await started(sandbox);
     const result = sandbox.run('x', {}, () => 0);
     await flush();
-    await vi.advanceTimersByTimeAsync(LIMITS.replyWaitMs);
+    await vi.advanceTimersByTimeAsync(LIMITS.deadSandboxMs);
     const iframes = document.querySelectorAll('iframe');
     expect(iframes).toHaveLength(1);
     expect(iframes[0]).not.toBe(side.iframe);
@@ -156,7 +156,7 @@ describe('FigureSandbox', () => {
     const [rerun] = runs(again);
     expect(rerun.request.source).toBe('x');
     // Silent a second time, it fails without another try.
-    await vi.advanceTimersByTimeAsync(LIMITS.replyWaitMs);
+    await vi.advanceTimersByTimeAsync(LIMITS.deadSandboxMs);
     await expect(result).resolves.toEqual({ ok: false, error: 'The figure could not run', repairable: false });
   });
 

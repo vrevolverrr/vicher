@@ -4,10 +4,10 @@ export type Rgb = readonly [number, number, number];
 
 const ANY_MATH_SPAN = /(?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?:[^$\n\\]|\\.)+?\$/g;
 /**
- * Inline maths as Obsidian reads it (Pandoc's rule): no space just inside either `$`, and no digit right after the closing
- * one, so prices stay text. Only for deciding what Vicher typesets itself, never for a check.
+ * Pandoc's rule: no space just inside either `$`, and no digit right after the closing one, so prices stay text. Only for
+ * deciding what Vicher typesets itself, never for a check.
  */
-export const TYPESET_MATH = /(?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?=[^\s$])(?:[^$\n\\]|\\.)*?(?<=[^\s\\])\$(?!\d)/g;
+export const OBSIDIAN_INLINE_MATH = /(?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$(?=[^\s$])(?:[^$\n\\]|\\.)*?(?<=[^\s\\])\$(?!\d)/g;
 const COLOUR = /\\(rowcolor|cellcolor|colorbox|color)\s*(\[[^\]]*\])?\s*\{([^}]*)\}/g;
 const BBOX = /\\bbox\s*\[([^\]]*)\]/g;
 const ANCHOR = /\\cssId\s*\{([^}]*)\}/g;
@@ -56,17 +56,17 @@ function colourProblem(colour: string): string {
   return `TeX colour "${colour.trim()}" is not allowed; use one of ${COLOR_LIST}`;
 }
 
-/** How a colour draws in TeX: `fill` is a background (a row, a cell, a box), else ink. */
-export type TexColour = (color: Color, fill: boolean) => Rgb;
+/** `fill` is a background: a row, a cell, a box. */
+export type TexColour = (color: Color, paint: 'fill' | 'ink') => Rgb;
 
 export function drawTex(tex: string, colour: TexColour): string {
   return tex
     .replace(COLOUR, (whole, command: string, model: string | undefined, name: string) => {
       const color = name.trim();
-      return !model && isColor(color) ? `\\${command}[RGB]{${colour(color, command !== 'color').join(',')}}` : whole;
+      return !model && isColor(color) ? `\\${command}[RGB]{${colour(color, command === 'color' ? 'ink' : 'fill').join(',')}}` : whole;
     })
     // \bbox splits its options on commas, so its colour is a style with a space-separated rgb().
-    .replace(BBOX, (_, args: string) => `\\bbox[${args.split(',').map((part) => (isColor(part.trim()) ? `background-color:rgb(${colour(part.trim() as Color, true).join(' ')})` : part)).join(',')}]`)
+    .replace(BBOX, (_, args: string) => `\\bbox[${args.split(',').map((part) => (isColor(part.trim()) ? `background-color:rgb(${colour(part.trim() as Color, 'fill').join(' ')})` : part)).join(',')}]`)
     .replace(ANCHOR, (_, name: string) => `\\data{figure-id=${name.trim()}}`);
 }
 

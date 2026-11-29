@@ -2,16 +2,15 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
 
-import type { FigureData } from '@/renderer/figure/FigureData';
+import { type FigureData, LIMITS } from '@/renderer/figure/FigureData';
 import { validateFigure } from '@/renderer/figure/validateFigure';
 import { messageOf } from '@/shared/messageOf';
 import { buildFigureWorker } from '../../scripts/buildFigureWorker.js';
 
 const worker = buildFigureWorker();
-/** A program taking longer than this is stuck; the worker's own deadline is 2 s per script. */
-const DEADLINE_MS = 10_000;
+/** A program taking longer than this is stuck: five times the worker's own deadline per script. */
+const DEADLINE_MS = 5 * LIMITS.runMs;
 
-/** The child's script: the figure worker in `node:vm` on the request read from stdin, its first message written to stdout. */
 const child = buildSync({
   stdin: {
     contents: `import { runFigureWorker } from './tests/runFigureWorker';
@@ -61,7 +60,6 @@ function isolated(request: unknown): Promise<unknown> {
   });
 }
 
-/** Runs a figure program in the figure worker and validates what it returns: the figure, or why it cannot be drawn. */
 export async function runFigure(source: string): Promise<{ figure: FigureData } | { error: string }> {
   let raw: unknown;
   try {
@@ -75,7 +73,6 @@ export async function runFigure(source: string): Promise<{ figure: FigureData } 
   return result.ok ? { figure: result.figure } : { error: `invalid: ${result.error}` };
 }
 
-/** The error a figure program fails with, or undefined when it can be drawn. */
 export async function figureError(source: string): Promise<string | undefined> {
   const result = await runFigure(source);
   return 'error' in result ? result.error : undefined;

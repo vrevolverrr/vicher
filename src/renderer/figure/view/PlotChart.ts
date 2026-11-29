@@ -2,8 +2,8 @@ import { div, markData, markInk, measureBoxes, reducedMotion, svg, textInk } fro
 import { isPlain } from '@/renderer/figure/figureText';
 import type { Layer, PlotModel, Point } from '@/renderer/figure/packages/plot/PlotModel';
 import { mixModel, modelDistance, type ResolvedModel, sameShape } from '@/renderer/figure/packages/plot/mixModel';
-import { type CategoryLabels, layoutPlot, TICK_CHAR_WIDTH, TICK_GAP } from '@/renderer/figure/packages/plot/layoutPlot';
-import { barSteps, minus, tickTexts } from '@/renderer/figure/packages/plot/plotMath';
+import { layoutPlot, TICK_CHAR_WIDTH, TICK_GAP } from '@/renderer/figure/packages/plot/layoutPlot';
+import { minus, tickTexts } from '@/renderer/figure/packages/plot/plotMath';
 import { fitY } from '@/renderer/figure/packages/plot/range';
 import { type LabelBox, placeLabels } from '@/renderer/figure/placeLabels';
 
@@ -36,9 +36,8 @@ const seriesColor = (n: number) => `var(--vicher-series-${((n - 1) % SERIES) + 1
 let sequence = 0;
 
 function legendName(layer: Layer): string | undefined {
-  if (layer.kind === 'dot') return layer.name;
-  if (layer.kind === 'note' || layer.kind === 'rule' || layer.kind === 'arrow') return undefined;
-  if (layer.kind === 'bars' && layer.mode === 'waterfall') return undefined;
+  if (layer.kind === 'dot') return layer.legendName;
+  if (layer.kind === 'note' || layer.kind === 'arrow') return undefined;
   return layer.label;
 }
 
@@ -138,7 +137,7 @@ export class PlotChart {
   private paint(model: ResolvedModel, { atRest }: { atRest: boolean }): void {
     const width = this.measure();
     const layout = layoutPlot(model, width, Math.round(this.height(width)));
-    const { height, margin, pw, ph, shift, x0, x1, y0, y1, cats, labels, xTicks, sx, sy } = layout;
+    const { height, margin, plotWidth, plotHeight, shift, x0, x1, y0, y1, xTicks, sx, sy } = layout;
 
     const root = this.canvas;
     root.replaceChildren();
@@ -153,22 +152,22 @@ export class PlotChart {
     const yTexts = tickTexts(layout.yTicks);
     const xTexts = tickTexts(xTicks);
     layout.yTicks.forEach((v, i) => {
-      svg('line', { x1: margin.left, x2: margin.left + pw, y1: sy(v), y2: sy(v), class: v === 0 ? 'vicher-plot-axis' : 'vicher-plot-grid' }, root);
+      svg('line', { x1: margin.left, x2: margin.left + plotWidth, y1: sy(v), y2: sy(v), class: v === 0 ? 'vicher-plot-axis' : 'vicher-plot-grid' }, root);
       svg('text', { x: margin.left - TICK_GAP, y: sy(v) + 4, 'text-anchor': 'end', class: 'vicher-plot-tick' }, root, yTexts[i]);
     });
-    svg('line', { x1: margin.left, x2: margin.left + pw, y1: margin.top + ph, y2: margin.top + ph, class: 'vicher-plot-axis' }, root);
-    xTicks.forEach((v, i) => svg('text', { x: sx(v), y: margin.top + ph + 17, 'text-anchor': 'middle', class: 'vicher-plot-tick' }, root, xTexts[i]));
+    svg('line', { x1: margin.left, x2: margin.left + plotWidth, y1: margin.top + plotHeight, y2: margin.top + plotHeight, class: 'vicher-plot-axis' }, root);
+    xTicks.forEach((v, i) => svg('text', { x: sx(v), y: margin.top + plotHeight + 17, 'text-anchor': 'middle', class: 'vicher-plot-tick' }, root, xTexts[i]));
     if (model.yLabel) {
-      if (isPlain(model.yLabel)) svg('text', { x: 0, y: 0, 'text-anchor': 'middle', transform: `translate(${12 + shift} ${margin.top + ph / 2}) rotate(-90)`, class: 'vicher-plot-tick vicher-plot-title' }, root, model.yLabel);
-      else this.place(this.typeset(model.yLabel, 'is-title is-vertical'), 7 + shift, margin.top + ph / 2);
+      if (isPlain(model.yLabel)) svg('text', { x: 0, y: 0, 'text-anchor': 'middle', transform: `translate(${12 + shift} ${margin.top + plotHeight / 2}) rotate(-90)`, class: 'vicher-plot-tick vicher-plot-title' }, root, model.yLabel);
+      else this.place(this.typeset(model.yLabel, 'is-title is-vertical'), 7 + shift, margin.top + plotHeight / 2);
     }
     if (model.xLabel) {
-      if (isPlain(model.xLabel)) svg('text', { x: margin.left + pw / 2, y: height - 6, 'text-anchor': 'middle', class: 'vicher-plot-tick vicher-plot-title' }, root, model.xLabel);
-      else this.place(this.typeset(model.xLabel, 'is-title'), margin.left + pw / 2, height - 11);
+      if (isPlain(model.xLabel)) svg('text', { x: margin.left + plotWidth / 2, y: height - 6, 'text-anchor': 'middle', class: 'vicher-plot-tick vicher-plot-title' }, root, model.xLabel);
+      else this.place(this.typeset(model.xLabel, 'is-title'), margin.left + plotWidth / 2, height - 11);
     }
 
     const clipId = `vicher-plot-clip-${++sequence}`;
-    svg('rect', { x: margin.left - STROKE_PAD, y: margin.top - STROKE_PAD, width: pw + 2 * STROKE_PAD, height: ph + 2 * STROKE_PAD }, svg('clipPath', { id: clipId }, svg('defs', {}, root)));
+    svg('rect', { x: margin.left - STROKE_PAD, y: margin.top - STROKE_PAD, width: plotWidth + 2 * STROKE_PAD, height: plotHeight + 2 * STROKE_PAD }, svg('clipPath', { id: clipId }, svg('defs', {}, root)));
     const data = svg('g', { 'clip-path': `url(#${clipId})` }, root);
     const path = (points: readonly [number, number][]) => 'M' + points.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join('L');
     const pending: (LabelBox & { text: string; strong: boolean; el?: HTMLElement; ink?: string; dim?: boolean })[] = [];
@@ -184,7 +183,7 @@ export class PlotChart {
           const left = sx(Math.max(x0, layer.from ?? x0));
           const right = sx(Math.min(x1, layer.to ?? x1));
           const id = `${clipId}-area-${index}`;
-          svg('rect', { x: left, y: margin.top, width: Math.max(0, right - left), height: ph }, svg('clipPath', { id }, svg('defs', {}, root)));
+          svg('rect', { x: left, y: margin.top, width: Math.max(0, right - left), height: plotHeight }, svg('clipPath', { id }, svg('defs', {}, root)));
           target = svg('g', { 'clip-path': `url(#${id})` }, data);
         }
         const lower = layer.lower ? splitAtGaps(layer.lower).flat() : null;
@@ -203,17 +202,8 @@ export class PlotChart {
     });
 
     model.layers.forEach((layer, index) => {
-      if (layer.kind === 'bars' && cats) this.drawBars(layer, colors[index], cats, labels!, { margin, pw, ph, sy });
-    });
-
-    model.layers.forEach((layer, index) => {
       const color = colors[index];
-      if (layer.kind === 'rule') {
-        const vertical = layer.axis === 'x';
-        const at = vertical ? sx(layer.at) : sy(layer.at);
-        svg('line', vertical ? { x1: at, x2: at, y1: margin.top, y2: margin.top + ph, stroke: color, class: 'vicher-plot-rule' } : { x1: margin.left, x2: margin.left + pw, y1: at, y2: at, stroke: color, class: 'vicher-plot-rule' }, root);
-        if (layer.label) label(vertical ? at : margin.left + pw, vertical ? margin.top : at, layer.label, true);
-      } else if (layer.kind === 'dot') {
+      if (layer.kind === 'dot') {
         const dot = svg('circle', { cx: sx(layer.x), cy: sy(layer.y), r: 5, fill: color, class: 'vicher-plot-dot' }, root);
         dot.style.color = color;
         markData(dot, layer);
@@ -235,7 +225,7 @@ export class PlotChart {
     for (const [item, size] of measureBoxes(pending.flatMap((item) => (item.el ? [[item, item.el] as const] : [])))) Object.assign(item, size);
     const dots = model.layers.flatMap((l) => (l.kind === 'dot' ? [{ x: sx(l.x), y: sy(l.y), r: l.state === 'active' ? 11 : 6 }] : []));
     const fixed = dots.length > MAX_DOTS_LABELS_AVOID ? [] : dots.map(({ x, y, r }) => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }));
-    placeLabels(pending, { x0: margin.left, y0: margin.top, x1: margin.left + pw, y1: margin.top + ph }, avoid, fixed).forEach((at, i) => {
+    placeLabels(pending, { x0: margin.left, y0: margin.top, x1: margin.left + plotWidth, y1: margin.top + plotHeight }, avoid, fixed).forEach((at, i) => {
       const { text, strong, height, el, ink, dim } = pending[i];
       if (el) {
         this.place(el, at.x, at.y);
@@ -245,7 +235,7 @@ export class PlotChart {
       drawn.classList.toggle('is-dim', dim === true);
     });
 
-    if (!cats && atRest) this.addHover(model, colors, { x0, x1, y0, y1, margin, pw, ph, sx, sy });
+    if (atRest) this.addHover(model, colors, { x0, x1, y0, y1, margin, plotWidth, plotHeight, sx, sy });
   }
 
   private assignColors(layers: readonly Layer[]): string[] {
@@ -258,10 +248,8 @@ export class PlotChart {
       if (layer.kind === 'area' && layer.bar && !layer.label) return (bars ??= seriesColor(next++));
       if (layer.kind === 'note') return 'var(--text-normal)';
       if (layer.kind === 'line' && layer.neutral) return 'var(--text-muted)';
-      if (layer.series !== undefined) return seriesColor(layer.series);
-      if (layer.kind === 'dot' && layer.name) return sets.get(layer.name) ?? sets.set(layer.name, seriesColor(next++)).get(layer.name)!;
+      if (layer.kind === 'dot' && layer.legendName) return sets.get(layer.legendName) ?? sets.set(layer.legendName, seriesColor(next++)).get(layer.legendName)!;
       if (layer.kind === 'dot' || layer.kind === 'arrow') return 'var(--text-normal)';
-      if (layer.kind === 'rule') return 'var(--text-muted)';
       return seriesColor(next++);
     });
   }
@@ -275,9 +263,6 @@ export class PlotChart {
       seen.add(name);
       entries.push([name, colors[index], layer.kind]);
     });
-    if (layers.some((layer) => layer.kind === 'bars' && layer.mode === 'waterfall')) {
-      entries.push(['Total', 'var(--vicher-series-1)', 'bars'], ['Increase', 'var(--color-green)', 'bars'], ['Decrease', 'var(--color-red)', 'bars']);
-    }
     const repeatsAxisTitle = entries.length === 1 && yLabel?.toLowerCase().includes(entries[0][0].toLowerCase());
     if (repeatsAxisTitle) entries.length = 0;
     const legendKey = JSON.stringify(entries);
@@ -318,55 +303,17 @@ export class PlotChart {
     return label;
   }
 
-  private drawBars(layer: Extract<Layer, { kind: 'bars' }>, color: string, cats: string[], labels: CategoryLabels, g: { margin: { top: number; left: number }; pw: number; ph: number; sy: (y: number) => number }): void {
-    const steps = barSteps(layer.values, layer.mode).slice(0, cats.length);
-    const band = g.pw / cats.length;
-    const barWidth = Math.min(28, band * 0.6);
-    const centre = (i: number) => g.margin.left + band * (i + 0.5);
-    const root = this.canvas;
-    const fill = (kind: string) => (kind === 'up' ? 'var(--color-green)' : kind === 'down' ? 'var(--color-red)' : layer.mode === 'waterfall' ? 'var(--vicher-series-1)' : color);
-
-    if (layer.mode === 'waterfall') {
-      steps.forEach((step, i) => {
-        if (i === steps.length - 1) return;
-        const level = step.to;
-        svg('line', { x1: centre(i) + barWidth / 2, x2: centre(i + 1) - barWidth / 2, y1: g.sy(level), y2: g.sy(level), class: 'vicher-plot-grid' }, root);
-      });
-    }
-    steps.forEach((step, i) => {
-      const top = g.sy(Math.max(step.from, step.to));
-      const bottom = g.sy(Math.min(step.from, step.to));
-      svg('rect', { x: centre(i) - barWidth / 2, y: top, width: barWidth, height: Math.max(1.5, bottom - top), rx: 2, fill: fill(step.kind), class: 'vicher-plot-bar', 'data-from': step.from, 'data-to': step.to }, root);
-      const shown = step.kind === 'up' ? `+${readout(step.value)}` : readout(step.value);
-      const above = step.to >= step.from;
-      this.text(root, centre(i), above ? top - 6 : bottom + 15, shown, 'middle', true);
-      const name = cats[i];
-      labels.lines[i].forEach((line, k) => {
-        const y = g.margin.top + g.ph + 16 + k * 13;
-        svg('text', labels.tilted
-          ? { x: centre(i) + 4, y: y - 4, 'text-anchor': 'end', transform: `rotate(-35 ${centre(i) + 4} ${y - 4})`, class: 'vicher-plot-tick' }
-          : { x: centre(i), y, 'text-anchor': 'middle', class: 'vicher-plot-tick' }, root, line);
-      });
-
-      const hit = svg('rect', { x: centre(i) - band / 2, y: g.margin.top, width: band, height: g.ph, class: 'vicher-plot-hit' }, root);
-      const show = (e: Event) => this.showTip((e as PointerEvent).clientX, (e as PointerEvent).clientY, name, [[color, layer.label ?? '', shown]]);
-      hit.addEventListener('pointerenter', show);
-      hit.addEventListener('pointermove', show);
-      hit.addEventListener('pointerleave', () => { this.tip.hidden = true; });
-    });
-  }
-
   private addHover(
     model: PlotModel,
     colors: readonly string[],
-    g: { x0: number; x1: number; y0: number; y1: number; margin: { top: number; left: number }; pw: number; ph: number; sx: (x: number) => number; sy: (y: number) => number },
+    g: { x0: number; x1: number; y0: number; y1: number; margin: { top: number; left: number }; plotWidth: number; plotHeight: number; sx: (x: number) => number; sy: (y: number) => number },
   ): void {
     const lines = model.layers.flatMap((layer, index) => (layer.kind === 'line' && layer.label ? [{ layer, color: colors[index] }] : []));
     if (!lines.length) return;
     const root = this.canvas;
-    const cross = svg('line', { y1: g.margin.top, y2: g.margin.top + g.ph, class: 'vicher-plot-cross', visibility: 'hidden' }, root);
+    const cross = svg('line', { y1: g.margin.top, y2: g.margin.top + g.plotHeight, class: 'vicher-plot-cross', visibility: 'hidden' }, root);
     const dots = lines.map(({ color }) => svg('circle', { r: 5, fill: color, class: 'vicher-plot-dot', visibility: 'hidden' }, root));
-    const overlay = svg('rect', { x: g.margin.left, y: g.margin.top, width: g.pw, height: g.ph, class: 'vicher-plot-hit' }, root);
+    const overlay = svg('rect', { x: g.margin.left, y: g.margin.top, width: g.plotWidth, height: g.plotHeight, class: 'vicher-plot-hit' }, root);
     const hide = () => {
       cross.setAttribute('visibility', 'hidden');
       dots.forEach((dot) => dot.setAttribute('visibility', 'hidden'));
@@ -374,7 +321,7 @@ export class PlotChart {
     };
     overlay.addEventListener('pointermove', (event) => {
       const e = event;
-      const at = g.x0 + ((e.clientX - this.canvas.getBoundingClientRect().left - g.margin.left) / g.pw) * (g.x1 - g.x0);
+      const at = g.x0 + ((e.clientX - this.canvas.getBoundingClientRect().left - g.margin.left) / g.plotWidth) * (g.x1 - g.x0);
       let anchor: number | null = null;
       const rows: [string, string, string][] = [];
       lines.forEach(({ layer, color }, i) => {

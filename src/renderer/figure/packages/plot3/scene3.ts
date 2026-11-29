@@ -4,13 +4,13 @@ import { niceTicks, tickTexts } from '@/renderer/figure/packages/plot/plotMath';
 export type Xy = [number, number];
 export type Rgb = readonly [number, number, number];
 export interface Size { width: number; height: number }
-/** `ramp` is the height colour map, low to high, and `tints` the figure's colours by name, for a surface in a group; the chart reads both from the theme. */
-export interface Colours { ramp: readonly Rgb[]; tints?: ReadonlyMap<string, Rgb> }
+/** `heightRamp` runs low to high; `groupTints`, by colour name, recolours a surface in a group. The chart reads both from the theme. */
+export interface Colours { heightRamp: readonly Rgb[]; groupTints?: ReadonlyMap<string, Rgb> }
 
 export interface Face { pts: Xy[]; fill: string; dim: boolean }
 export interface TextBox { x: number; y: number; w: number; h: number }
-/** `text` is empty when the label would collide with another and only the tick mark is drawn. */
-export interface Tick { at: Xy; to: Xy; text: string; textAt: Xy; anchor: Anchor; box: TextBox }
+/** `text` is null when the label would collide with another and only the tick mark is drawn. */
+export interface Tick { at: Xy; to: Xy; text: string | null; textAt: Xy; anchor: Anchor; box: TextBox }
 export type Anchor = 'start' | 'middle' | 'end';
 export type Overlay = { color?: string; state?: string; label?: string } & (
   | { kind: 'line'; points: Xy[] }
@@ -22,8 +22,8 @@ export type Overlay = { color?: string; state?: string; label?: string } & (
 export interface Scene3 {
   faces: Face[];
   box: [Xy, Xy][];
-  /** The edge each axis carries its ticks on, from its low end to its high end. */
-  axes: { axis: 'x' | 'y' | 'z'; from: Xy; to: Xy }[];
+  /** Each runs from its axis's low end to its high end. */
+  tickEdges: { axis: 'x' | 'y' | 'z'; from: Xy; to: Xy }[];
   ticks: Tick[];
   titles: { at: Xy; text: string; anchor: Anchor; box: TextBox; vertical?: boolean }[];
   overlays: Overlay[];
@@ -145,8 +145,8 @@ export function meshOf(model: Plot3Model, colours: Colours): Mesh {
       return p === null ? null : box(p);
     });
     const dim = surface.state === 'dim';
-    const tint = surface.color ? colours.tints?.get(surface.color) : undefined;
-    const ramp = tint ? tintRamp(tint) : colours.ramp;
+    const tint = surface.color ? colours.groupTints?.get(surface.color) : undefined;
+    const ramp = tint ? tintRamp(tint) : colours.heightRamp;
     for (let j = 0; j < n; j += 1) {
       for (let i = 0; i < n; i += 1) {
         const at = j * side + i;
@@ -207,7 +207,15 @@ export function textWidth(text: string, px: number): number {
   return shown.length * px * GLYPH_EM;
 }
 
-export function scene3(model: Plot3Model, view: View, size: Size, colours: Colours, measure: (text: string, px: number) => number = textWidth, canEllipsize: (text: string) => boolean = () => true): Scene3 {
+export interface Scene3Options {
+  view: View;
+  size: Size;
+  colours: Colours;
+  measure?: (text: string, px: number) => number;
+  canEllipsize?: (text: string) => boolean;
+}
+
+export function scene3(model: Plot3Model, { view, size, colours, measure = textWidth, canEllipsize = () => true }: Scene3Options): Scene3 {
   const L = sides(model);
   const toScreen = projection(model, view, size);
   const box = toBox(model);
@@ -230,7 +238,7 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
   }
 
   const centre = toScreen([0, 0, 0]);
-  const axes: Scene3['axes'] = [];
+  const tickEdges: Scene3['tickEdges'] = [];
   const ticks: Tick[] = [];
   const titles: Scene3['titles'] = [];
   const labels = [model.xLabel, model.yLabel, model.zLabel];
@@ -248,7 +256,7 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
       const score = k < 2 ? mb[1] - ma[1] : ma[0] - mb[0];
       return score > 0.5 || (Math.abs(score) <= 0.5 && b.depth < a.depth) ? b : a;
     });
-    axes.push({ axis, from: best.from, to: best.to });
+    tickEdges.push({ axis, from: best.from, to: best.to });
     const length = Math.hypot(best.to[0] - best.from[0], best.to[1] - best.from[1]);
     if (length < 24) return;
     const along: Xy = [(best.to[0] - best.from[0]) / length, (best.to[1] - best.from[1]) / length];
@@ -314,7 +322,7 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
     }
   });
 
-  return { faces, box: boxEdges, axes, ticks, titles, overlays };
+  return { faces, box: boxEdges, tickEdges, ticks, titles, overlays };
 }
 
 const SLACK = 1e-9;
@@ -425,7 +433,7 @@ function dropCollidingTicks(ticks: Tick[], titleBoxes: readonly TextBox[], size:
   for (const tick of ticks) {
     const { box } = tick;
     const out = box.x < 0 || box.y < 0 || box.x + box.w > size.width || box.y + box.h > size.height;
-    if (out || kept.some((other) => overlap(padded(box), other))) tick.text = '';
+    if (out || kept.some((other) => overlap(padded(box), other))) tick.text = null;
     else kept.push(box);
   }
 }

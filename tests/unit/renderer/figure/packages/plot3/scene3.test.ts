@@ -5,7 +5,7 @@ import { depthErrors } from '../../../../../depthErrors';
 
 const SIDE = 49;
 const SIZE = { width: 480, height: 320 };
-const COLOURS: Colours = { ramp: [[0, 0, 0], [255, 255, 255]] };
+const COLOURS: Colours = { heightRamp: [[0, 0, 0], [255, 255, 255]] };
 
 const graph = (f: (x: number, y: number) => number | null, x: [number, number] = [-1, 1], y: [number, number] = [-1, 1]): Layer3 => ({
   type: 'Fn', x, y,
@@ -45,9 +45,9 @@ describe('projection', () => {
 
   it('draws one unit as long on every axis with equal, and without it a box three quarters as tall as wide', () => {
     const edge = (equal: boolean): number => {
-      const scene = scene3(model([], { x: [0, 4], y: [0, 2], z: [0, 2], equal }), { azimuth: 0, elevation: 0 }, SIZE, COLOURS);
-      const x = scene.axes.find((axis) => axis.axis === 'x')!;
-      const z = scene.axes.find((axis) => axis.axis === 'z')!;
+      const scene = scene3(model([], { x: [0, 4], y: [0, 2], z: [0, 2], equal }), { view: { azimuth: 0, elevation: 0 }, size: SIZE, colours: COLOURS });
+      const x = scene.tickEdges.find((axis) => axis.axis === 'x')!;
+      const z = scene.tickEdges.find((axis) => axis.axis === 'z')!;
       return Math.abs(x.to[0] - x.from[0]) / Math.abs(z.to[1] - z.from[1]);
     };
     expect(edge(true)).toBeCloseTo(2);
@@ -92,8 +92,8 @@ describe('paint order', () => {
 
 describe('scene3', () => {
   it('clips a surface at the box', () => {
-    const scene = scene3(model([graph((x) => 3 * x)]), { azimuth: 0, elevation: 0 }, SIZE, COLOURS);
-    const z = scene.axes.find((axis) => axis.axis === 'z')!;
+    const scene = scene3(model([graph((x) => 3 * x)]), { view: { azimuth: 0, elevation: 0 }, size: SIZE, colours: COLOURS });
+    const z = scene.tickEdges.find((axis) => axis.axis === 'z')!;
     const [top, bottom] = [Math.min(z.from[1], z.to[1]), Math.max(z.from[1], z.to[1])];
     const ys = scene.faces.flatMap((face) => face.pts.map((p) => p[1]));
     expect(scene.faces.length).toBeGreaterThan(0);
@@ -109,13 +109,13 @@ describe('scene3', () => {
   });
 
   it('draws nothing in a hole', () => {
-    const holed = scene3(model([graph((x, y) => (x * x + y * y < 0.25 ? null : 0.5))]), { azimuth: 30, elevation: 25 }, SIZE, COLOURS);
+    const holed = scene3(model([graph((x, y) => (x * x + y * y < 0.25 ? null : 0.5))]), { view: { azimuth: 30, elevation: 25 }, size: SIZE, colours: COLOURS });
     expect(holed.faces.length).toBeLessThan(48 * 48 - 300);
   });
 
   it('shades a surface in a group by height in its own hue, and leaves the others on the ramp', () => {
-    const colours: Colours = { ramp: [[0, 0, 0], [0, 0, 1]], tints: new Map([['red', [200, 0, 0]]]) };
-    const fills = (layer: Layer3): string[] => [...new Set(scene3(model([layer]), { azimuth: 30, elevation: 25 }, SIZE, colours, textWidth, () => true).faces.map((face) => face.fill))];
+    const colours: Colours = { heightRamp: [[0, 0, 0], [0, 0, 1]], groupTints: new Map([['red', [200, 0, 0]]]) };
+    const fills = (layer: Layer3): string[] => [...new Set(scene3(model([layer]), { view: { azimuth: 30, elevation: 25 }, size: SIZE, colours, measure: textWidth, canEllipsize: () => true }).faces.map((face) => face.fill))];
     const red = fills({ ...graph((x) => x), color: 'red' } as Layer3);
     expect(red.length).toBeGreaterThan(3);
     expect(red.every((fill) => { const [r, g, b] = fill.match(/\d+/g)!.map(Number); return r >= g && r >= b; })).toBe(true);
@@ -123,9 +123,9 @@ describe('scene3', () => {
   });
 
   it('colours the bottom of the box with the first ramp colour and the top with the last, in either theme', () => {
-    const light: Colours = { ramp: [[68, 1, 84], [33, 145, 140], [253, 231, 37]] };
-    const dark: Colours = { ramp: [[90, 70, 160], [253, 231, 37]] };
-    const fills = (z: number, colours: Colours): Set<string> => new Set(scene3(model([graph(() => z)]), { azimuth: 30, elevation: 25 }, SIZE, colours).faces.map((face) => face.fill));
+    const light: Colours = { heightRamp: [[68, 1, 84], [33, 145, 140], [253, 231, 37]] };
+    const dark: Colours = { heightRamp: [[90, 70, 160], [253, 231, 37]] };
+    const fills = (z: number, colours: Colours): Set<string> => new Set(scene3(model([graph(() => z)]), { view: { azimuth: 30, elevation: 25 }, size: SIZE, colours }).faces.map((face) => face.fill));
     expect(fills(0, light)).toEqual(new Set(['rgb(68, 1, 84)']));
     expect(fills(1, light)).toEqual(new Set(['rgb(253, 231, 37)']));
     expect(fills(0, dark)).toEqual(new Set(['rgb(90, 70, 160)']));
@@ -133,7 +133,7 @@ describe('scene3', () => {
   });
 
   it('draws the nine edges of the three back faces of the box', () => {
-    expect(scene3(model([]), { azimuth: 30, elevation: 25 }, SIZE, COLOURS).box).toHaveLength(9);
+    expect(scene3(model([]), { view: { azimuth: 30, elevation: 25 }, size: SIZE, colours: COLOURS }).box).toHaveLength(9);
   });
 
   it.each([
@@ -144,14 +144,14 @@ describe('scene3', () => {
     [30, -30, 1, 1],
   ])('puts the x and y ticks on the bottom edges lowest on screen at azimuth %i, elevation %i', (azimuth, elevation, ySign, xSign) => {
     const view = { azimuth, elevation };
-    const scene = scene3(model([], { xLabel: 'x', yLabel: 'y', zLabel: 'z' }), view, SIZE, COLOURS);
+    const scene = scene3(model([], { xLabel: 'x', yLabel: 'y', zLabel: 'z' }), { view, size: SIZE, colours: COLOURS });
     const p = projection(model([]), view, SIZE);
-    const x = scene.axes.find((axis) => axis.axis === 'x')!;
-    const y = scene.axes.find((axis) => axis.axis === 'y')!;
+    const x = scene.tickEdges.find((axis) => axis.axis === 'x')!;
+    const y = scene.tickEdges.find((axis) => axis.axis === 'y')!;
     const bottom = -0.75 / 2;
     expect(x.from).toEqual(p([-0.5, ySign / 2, bottom]));
     expect(y.from).toEqual(p([xSign / 2, -0.5, bottom]));
-    const z = scene.axes.find((axis) => axis.axis === 'z')!;
+    const z = scene.tickEdges.find((axis) => axis.axis === 'z')!;
     const left = Math.min(...[-0.5, 0.5].flatMap((sx) => [-0.5, 0.5].map((sy) => p([sx, sy, 0])[0])));
     expect(z.from[0]).toBeCloseTo(left);
     expect(scene.titles.map((title) => title.text)).toEqual(['x', 'y', 'z']);
@@ -159,7 +159,7 @@ describe('scene3', () => {
   });
 
   it('projects overlays, a Circle in the plane of x and y at its height', () => {
-    const scene = scene3(model([{ type: 'Circle', at: [0, 0, 0.5], r: 0.5, state: 'active' }, { type: 'Points', pts: [[0, 0, 1], [1, 1, 0]], label: 'p' }]), { azimuth: 0, elevation: 0 }, SIZE, COLOURS);
+    const scene = scene3(model([{ type: 'Circle', at: [0, 0, 0.5], r: 0.5, state: 'active' }, { type: 'Points', pts: [[0, 0, 1], [1, 1, 0]], label: 'p' }]), { view: { azimuth: 0, elevation: 0 }, size: SIZE, colours: COLOURS });
     const [circle, first, second] = scene.overlays;
     expect(circle.kind === 'line' && new Set(circle.points.map((p) => p[1].toFixed(6))).size).toBe(1);
     expect(circle.state).toBe('active');
@@ -178,7 +178,7 @@ describe('scene3', () => {
       { type: 'Label', at: [5, 5, 5], text: 'away' },
       { type: 'Vector', from: [0, 0, 0.5], to: [3, 3, 3] },
       { type: 'Vector', from: [0, 0, 0.5], to: [0.5, 0.5, 0.5] },
-    ]), { azimuth: 30, elevation: 25 }, SIZE, COLOURS);
+    ]), { view: { azimuth: 30, elevation: 25 }, size: SIZE, colours: COLOURS });
     expect(scene.overlays.map((overlay) => overlay.kind)).toEqual(['dot', 'line', 'arrow']);
     expect(scene.overlays[0].label).toBe('p');
     for (const overlay of scene.overlays) {
@@ -191,32 +191,32 @@ describe('scene3', () => {
     const size = { width, height: width * 0.75 };
     const long = model([], { xLabel: 'weight on the first feature (dimensionless)', yLabel: 'weight on the second feature (dimensionless)', zLabel: 'training loss over the whole data set' });
     for (const azimuth of [0, 30, 120, 210, 300]) {
-      const scene = scene3(long, { azimuth, elevation: 25 }, size, COLOURS);
-      const boxes: TextBox[] = [...scene.titles.map((title) => title.box), ...scene.ticks.filter((tick) => tick.text).map((tick) => tick.box)];
+      const scene = scene3(long, { view: { azimuth, elevation: 25 }, size, colours: COLOURS });
+      const boxes: TextBox[] = [...scene.titles.map((title) => title.box), ...scene.ticks.filter((tick) => tick.text !== null).map((tick) => tick.box)];
       for (const [i, a] of boxes.entries()) {
         expect(a.x >= 0 && a.y >= 0 && a.x + Math.min(a.w, width - 4) <= width && a.y + a.h <= size.height).toBe(true);
         for (const b of boxes.slice(i + 1)) expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
       }
-      expect(scene.ticks.filter((tick) => tick.text).length).toBeGreaterThanOrEqual(3);
+      expect(scene.ticks.filter((tick) => tick.text !== null).length).toBeGreaterThanOrEqual(3);
     }
   });
 
   it.each([0, 30, 120, 210, 300])('stands a long z title upright beside its edge at azimuth %i, and keeps a short one level', (azimuth) => {
     const view = { azimuth, elevation: 25 };
-    const short = scene3(model([], { zLabel: 'u(t)' }), view, SIZE, COLOURS).titles;
+    const short = scene3(model([], { zLabel: 'u(t)' }), { view, size: SIZE, colours: COLOURS }).titles;
     expect(short.map((title) => title.vertical)).toEqual([undefined]);
-    const scene = scene3(model([], { zLabel: 'height in metres' }), view, SIZE, COLOURS);
+    const scene = scene3(model([], { zLabel: 'height in metres' }), { view, size: SIZE, colours: COLOURS });
     const [title] = scene.titles;
-    const z = scene.axes.find((axis) => axis.axis === 'z')!;
+    const z = scene.tickEdges.find((axis) => axis.axis === 'z')!;
     expect(title.vertical).toBe(true);
     expect(title.box.h).toBeCloseTo(textWidth('height in metres', 13));
     expect(title.box.h).toBeGreaterThan(title.box.w);
     expect(title.box.y + title.box.h / 2).toBeCloseTo((z.from[1] + z.to[1]) / 2);
-    expect(title.box.x + title.box.w).toBeLessThan(Math.min(...scene.ticks.filter((tick) => tick.text && tick.box.x < z.from[0]).map((tick) => tick.box.x)));
+    expect(title.box.x + title.box.w).toBeLessThan(Math.min(...scene.ticks.filter((tick) => tick.text !== null && tick.box.x < z.from[0]).map((tick) => tick.box.x)));
   });
 
   it('cuts an upright z title to the frame height', () => {
-    const [title] = scene3(model([], { zLabel: 'a very long description of the vertical quantity being plotted here' }), { azimuth: 30, elevation: 25 }, { width: 320, height: 240 }, COLOURS).titles;
+    const [title] = scene3(model([], { zLabel: 'a very long description of the vertical quantity being plotted here' }), { view: { azimuth: 30, elevation: 25 }, size: { width: 320, height: 240 }, colours: COLOURS }).titles;
     expect(title.text.endsWith('…')).toBe(true);
     expect(title.box.y).toBeGreaterThanOrEqual(0);
     expect(title.box.y + title.box.h).toBeLessThanOrEqual(240);

@@ -1,19 +1,17 @@
 export type Point = [number, number | null];
 
 export type Layer = (
-  | { kind: 'line'; points: Point[]; label?: string; series?: number; neutral?: boolean }
+  | { kind: 'line'; points: Point[]; label?: string; neutral?: boolean }
   /** `lower`, when set, replaces the flat `base` as the edge shaded against; `from` and `to` limit the shading to an x range. */
-  | { kind: 'area'; points: Point[]; base: number; lower?: Point[]; from?: number; to?: number; bar?: boolean; label?: string; series?: number }
-  | { kind: 'bars'; values: (number | null)[]; mode: 'bars' | 'waterfall'; label?: string; series?: number }
-  /** `label` is written beside the dot; `name` is what the legend calls the set of dots it belongs to. */
-  | { kind: 'dot'; x: number; y: number; label?: string; name?: string; series?: number }
-  | { kind: 'rule'; at: number; axis: 'x' | 'y'; label?: string; series?: number }
-  | { kind: 'note'; x: number; y: number; text: string; series?: number }
-  | { kind: 'arrow'; from: [number, number]; to: [number, number]; label?: string; series?: number }
+  | { kind: 'area'; points: Point[]; base: number; lower?: Point[]; from?: number; to?: number; bar?: boolean; label?: string }
+  /** `label` is written beside the dot; `legendName` is the legend's name for the set of dots it belongs to. */
+  | { kind: 'dot'; x: number; y: number; label?: string; legendName?: string }
+  | { kind: 'note'; x: number; y: number; text: string }
+  | { kind: 'arrow'; from: [number, number]; to: [number, number]; label?: string }
 ) & { color?: string; state?: string };
 
 export interface PlotModel {
-  x: [number, number] | string[];
+  x: [number, number];
   y?: [number, number];
   xLabel?: string;
   yLabel?: string;

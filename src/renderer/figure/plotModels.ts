@@ -53,7 +53,7 @@ export function plotModel(plot: Plot, colorOf: ColorOf = () => undefined): PlotM
           ...(label === undefined ? [] : [{ kind: 'note' as const, x: (layer.from[0] + layer.to[0]) / 2, y: (layer.from[1] + layer.to[1]) / 2, text: label, ...marks }]),
         ];
       case 'Points':
-        return layer.pts.map(([x, y], i): Layer => ({ kind: 'dot', x, y, ...(label === undefined ? {} : layer.pts.length > 1 ? { name: label } : i === 0 ? { label } : {}), ...marks }));
+        return layer.pts.map(([x, y], i): Layer => ({ kind: 'dot', x, y, ...(label === undefined ? {} : layer.pts.length > 1 ? { legendName: label } : i === 0 ? { label } : {}), ...marks }));
       case 'Label':
         return [{ kind: 'note', x: layer.at[0], y: layer.at[1], text: layer.text, ...marks }];
     }

@@ -11,7 +11,7 @@ const ACTIVE_BORDER_ROOM = 4;
 const LABEL_SPOTS = [0.5, 0.35, 0.65, 0.2, 0.8];
 /** The horizontal padding of `.vicher-network-edge-label > span` in src/styles.css, the label text's own background. */
 const TEXT_BACKGROUND_PAD = 4;
-const LABEL_AIR = { x: LABEL_INSET.x - TEXT_BACKGROUND_PAD, y: LABEL_INSET.y };
+export const LABEL_AIR = { x: LABEL_INSET.x - TEXT_BACKGROUND_PAD, y: LABEL_INSET.y };
 const TURN_RADIUS = 8;
 const LANE_AIR = 12;
 const GOLDEN_ANGLE = 2.399963229728653;

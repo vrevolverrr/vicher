@@ -123,7 +123,7 @@ function readFigure(raw: unknown, previousColors: ReadonlyMap<string, Color>): F
     ...(title === undefined || title === null || title === '' ? {} : { title: plainString(title, 'Figure', 'title') }),
     colors: colorsOf(readLegend(own(raw, 'legend')), figure.groups, previousColors),
     key: groupsNeedingKey(figure.groups, steps),
-    strokes: lineOnlyGroups(steps),
+    lineOnlyGroups: lineOnlyGroups(steps),
     params: readParams(own(raw, 'params')),
     steps,
   };

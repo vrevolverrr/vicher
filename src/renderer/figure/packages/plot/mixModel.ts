@@ -2,22 +2,15 @@ import type { Layer, PlotModel, Point } from '@/renderer/figure/packages/plot/Pl
 
 export type ResolvedModel = PlotModel & { y: [number, number] };
 
-export const categoriesOf = (x: PlotModel['x']): string[] | null => (typeof x[0] === 'string' ? (x as string[]) : null);
-
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function sameShape(a: ResolvedModel, b: ResolvedModel): boolean {
-  const aCats = categoriesOf(a.x);
-  const bCats = categoriesOf(b.x);
-  if (!aCats !== !bCats || (aCats && aCats.join('\u0000') !== bCats!.join('\u0000'))) return false;
   if (a.layers.length !== b.layers.length) return false;
   return a.layers.every((layer, i) => {
     const other = b.layers[i];
     if (layer.kind !== other.kind) return false;
     if (layer.kind === 'area' && other.kind === 'area') return layer.points.length === other.points.length && layer.lower?.length === other.lower?.length;
     if (layer.kind === 'line' && other.kind === 'line') return layer.points.length === other.points.length;
-    if (layer.kind === 'bars' && other.kind === 'bars') return layer.values.length === other.values.length;
-    if (layer.kind === 'rule' && other.kind === 'rule') return layer.axis === other.axis;
     return true;
   });
 }
@@ -35,30 +28,25 @@ function mixLayer(a: Layer, b: Layer, t: number): Layer {
     const bound = (p?: number, q?: number) => (p !== undefined && q !== undefined ? lerp(p, q, t) : q);
     return { ...b, points: mixPoints(a.points, b.points, t), base: lerp(a.base, b.base, t), lower: b.lower && a.lower && mixPoints(a.lower, b.lower, t), from: bound(a.from, b.from), to: bound(a.to, b.to) };
   }
-  if (a.kind === 'bars' && b.kind === 'bars') return { ...b, values: b.values.map((v, i) => (v !== null && a.values[i] !== null ? lerp(a.values[i], v, t) : v)) };
   if (a.kind === 'dot' && b.kind === 'dot') return { ...b, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
-  if (a.kind === 'rule' && b.kind === 'rule') return { ...b, at: lerp(a.at, b.at, t) };
   if (a.kind === 'note' && b.kind === 'note') return { ...b, x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
   return b;
 }
 
 export function mixModel(a: ResolvedModel, b: ResolvedModel, t: number): ResolvedModel | null {
   if (!sameShape(a, b)) return null;
-  const x = categoriesOf(b.x) ? b.x : ([lerp(a.x[0] as number, b.x[0] as number, t), lerp(a.x[1] as number, b.x[1] as number, t)] as [number, number]);
-  return { ...b, x, y: [lerp(a.y[0], b.y[0], t), lerp(a.y[1], b.y[1], t)], layers: b.layers.map((layer, i) => mixLayer(a.layers[i], layer, t)) };
+  return { ...b, x: [lerp(a.x[0], b.x[0], t), lerp(a.x[1], b.x[1], t)], y: [lerp(a.y[0], b.y[0], t), lerp(a.y[1], b.y[1], t)], layers: b.layers.map((layer, i) => mixLayer(a.layers[i], layer, t)) };
 }
 
 export function modelDistance(a: ResolvedModel, b: ResolvedModel): number {
   const ySpan = Math.abs(b.y[1] - b.y[0]) || 1;
-  const xSpan = categoriesOf(b.x) ? 1 : Math.abs((b.x[1] as number) - (b.x[0] as number)) || 1;
+  const xSpan = Math.abs(b.x[1] - b.x[0]) || 1;
   let worst = Math.max(Math.abs(a.y[0] - b.y[0]), Math.abs(a.y[1] - b.y[1])) / ySpan;
   const see = (p: number | null, q: number | null, span: number) => {
     if (p !== null && q !== null && Number.isFinite(p) && Number.isFinite(q)) worst = Math.max(worst, Math.abs(p - q) / span);
   };
-  if (typeof b.x[0] !== 'string') {
-    see(a.x[0] as number, b.x[0], xSpan);
-    see(a.x[1] as number, b.x[1] as number, xSpan);
-  }
+  see(a.x[0], b.x[0], xSpan);
+  see(a.x[1], b.x[1], xSpan);
   b.layers.forEach((layer, i) => {
     const old = a.layers[i];
     if ((layer.kind === 'line' || layer.kind === 'area') && old.kind === layer.kind) {
@@ -70,9 +58,7 @@ export function modelDistance(a: ResolvedModel, b: ResolvedModel): number {
         see(before.from ?? null, layer.from ?? null, xSpan);
         see(before.to ?? null, layer.to ?? null, xSpan);
       }
-    } else if (layer.kind === 'bars' && old.kind === 'bars') layer.values.forEach((v, k) => see(old.values[k], v, ySpan));
-    else if (layer.kind === 'dot' && old.kind === 'dot') { see(old.x, layer.x, xSpan); see(old.y, layer.y, ySpan); }
-    else if (layer.kind === 'rule' && old.kind === 'rule') see(old.at, layer.at, layer.axis === 'x' ? xSpan : ySpan);
+    } else if (layer.kind === 'dot' && old.kind === 'dot') { see(old.x, layer.x, xSpan); see(old.y, layer.y, ySpan); }
     else if (layer.kind === 'note' && old.kind === 'note') { see(old.x, layer.x, xSpan); see(old.y, layer.y, ySpan); }
   });
   return worst;

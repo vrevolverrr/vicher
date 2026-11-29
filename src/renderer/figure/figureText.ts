@@ -7,7 +7,7 @@ const BLOCK_MARKER = /^\s*([-+>]|\d+[.)])\s/;
 export const isPlain = (text: string): boolean => !MARKUP_CHAR.test(text) && !BLOCK_MARKER.test(text);
 
 /** A figure string without anything that links or fetches: links and images become their text, embeds and raw HTML go. */
-export function figureText(markdown: string): string {
+export function unlinkFigureText(markdown: string): string {
   return mapMath(
     markdown,
     (math) => math.replace(HREF, '$1'),

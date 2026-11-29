@@ -10,7 +10,7 @@ describe('mixModel', () => {
 
     const mixed = mixModel(a, b, 0.5)!;
 
-    expect(mixed.layers[0]).toEqual({ kind: 'line', points: [[0, 2], [10, 5]], label: 'new', series: undefined });
+    expect(mixed.layers[0]).toEqual({ kind: 'line', points: [[0, 2], [10, 5]], label: 'new' });
     expect(mixed.x).toEqual([0, 15]);
     expect(mixed.y).toEqual([0, 15]);
   });
@@ -32,34 +32,26 @@ describe('mixModel', () => {
     expect(layer.points).toEqual([[0, null], [1, 5], [2, 5]]);
   });
 
-  it('moves bars, rules, areas and notes', () => {
+  it('moves areas and notes', () => {
     const a = model([
-      { kind: 'bars', values: [0, 10, null], mode: 'waterfall' },
-      { kind: 'rule', at: 2, axis: 'x' },
       { kind: 'area', points: [[0, 0]], base: 0 },
       { kind: 'note', x: 0, y: 0, text: 'a' },
     ]);
     const b = model([
-      { kind: 'bars', values: [10, 0, null], mode: 'waterfall' },
-      { kind: 'rule', at: 4, axis: 'x' },
       { kind: 'area', points: [[0, 8]], base: 2 },
       { kind: 'note', x: 4, y: 4, text: 'b' },
     ]);
 
     const layers = mixModel(a, b, 0.5)!.layers;
 
-    expect(layers[0]).toEqual({ kind: 'bars', values: [5, 5, null], mode: 'waterfall' });
-    expect(layers[1]).toEqual({ kind: 'rule', at: 3, axis: 'x' });
-    expect(layers[2]).toEqual({ kind: 'area', points: [[0, 4]], base: 1 });
-    expect(layers[3]).toEqual({ kind: 'note', x: 2, y: 2, text: 'b' });
+    expect(layers[0]).toEqual({ kind: 'area', points: [[0, 4]], base: 1 });
+    expect(layers[1]).toEqual({ kind: 'note', x: 2, y: 2, text: 'b' });
   });
 
   it.each([
     ['a layer added', model([{ kind: 'dot', x: 0, y: 0 }]), model([{ kind: 'dot', x: 0, y: 0 }, { kind: 'dot', x: 1, y: 1 }])],
     ['a layer of another kind', model([{ kind: 'dot', x: 0, y: 0 }]), model([{ kind: 'note', x: 0, y: 0, text: '' }])],
     ['a different number of points', model([{ kind: 'line', points: [[0, 0]] }]), model([{ kind: 'line', points: [[0, 0], [1, 1]] }])],
-    ['other categories', model([], ['a', 'b']), model([], ['a', 'c'])],
-    ['categories for a range', model([], ['a']), model([])],
   ])('gives up on %s, so the plot jumps', (_name, a, b) => {
     expect(mixModel(a, b, 0.5)).toBeNull();
   });

@@ -11,7 +11,6 @@ const NAME = 'vicher-figure-bench';
 const REGISTRY = path.join(homedir(), 'Library/Application Support/obsidian/obsidian.json');
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Bench vaults Obsidian knows, as [vault id, folder]. */
 async function registered(): Promise<[string, string][]> {
   const { vaults } = JSON.parse(await readFile(REGISTRY, 'utf8')) as { vaults: Record<string, { path: string }> };
   return Object.entries(vaults).map(([id, vault]): [string, string] => [id, vault.path]).filter(([, p]) => path.basename(p) === NAME);
@@ -29,7 +28,6 @@ async function until(what: string, check: () => Promise<boolean>, ms = 20_000): 
   throw new Error(`Timed out waiting for ${what}: ${last}`);
 }
 
-/** Closes and forgets a bench vault left by an earlier run, then deletes its folder and the caches Obsidian keeps for it. */
 export async function teardown(): Promise<void> {
   for (const [id, dir] of await registered()) {
     await evalIn(NAME, 'setTimeout(() => window.close(), 100), "closing"').catch(() => undefined);
@@ -44,7 +42,6 @@ export async function teardown(): Promise<void> {
   if ((await registered()).length) throw new Error(`Could not remove the ${NAME} vault from Obsidian`);
 }
 
-/** Builds the plugin into a fresh vault, opens it in its own Obsidian window with Vicher on, and returns its name. */
 export async function setup(): Promise<string> {
   await obsidian(undefined, 'version').catch(() => { throw new Error('Obsidian is not running, or its CLI is off (Settings → General → Command line interface).'); });
   await teardown();

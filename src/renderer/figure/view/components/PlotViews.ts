@@ -5,6 +5,8 @@ import type { DrawContext, Drawn, ElementView } from '@/renderer/figure/view/com
 import { PlotChart } from '@/renderer/figure/view/PlotChart';
 import { Plot3Chart } from '@/renderer/figure/view/Plot3Chart';
 
+export const plot3HeightAt = (width: number): number => Math.min(420, width * 0.75);
+
 function frame(el: HTMLElement, id: string | undefined, ctx: DrawContext): HTMLElement {
   el.className = 'vicher-figure-canvas';
   const plot = ctx.mark(ctx.child('vicher-figure-plot', el), id);
@@ -38,7 +40,7 @@ export const Plot3View: ElementView<NodeOf<'Plot3'>> = {
   draw(el, node, ctx) {
     const plot = frame(el, node.id, ctx);
     const chart = new Plot3Chart(plot, ctx.keep<View>('view'));
-    chart.height = (width) => Math.min(420, width * 0.75);
+    chart.height = plot3HeightAt;
     chart.writeLabel = ctx.markdown;
     chart.render(plot3Model(node, ctx.colorOf));
     return drawn(plot, chart, ctx);

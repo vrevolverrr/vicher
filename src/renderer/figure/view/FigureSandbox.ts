@@ -166,11 +166,10 @@ export class FigureSandbox {
   }
 
   private dispatch(entry: Queued): void {
-    // The iframe answers every run by its own deadline; silence means it is dead.
     const timer = window.setTimeout(() => {
       this.reset(COULD_NOT_RUN);
       this.warm();
-    }, LIMITS.replyWaitMs);
+    }, LIMITS.deadSandboxMs);
     this.post({ kind: 'run', source: entry.source, params: entry.params }, {
       reply: (payload) => {
         window.clearTimeout(timer);

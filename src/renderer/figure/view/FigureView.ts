@@ -7,8 +7,8 @@ import { drawLinks, type Link } from '@/renderer/figure/view/drawLinks';
 import type { FigureData, FigureNode, Param } from '@/renderer/figure/FigureData';
 import { figureSandbox, type FigureSandbox } from '@/renderer/figure/view/FigureSandbox';
 import type { Color, ColorOf } from '@/renderer/figure/marks';
-import { drawTex, drawTexIn, mapMath, type Rgb, type TexColour, TYPESET_MATH } from '@/renderer/figure/figureTex';
-import { figureText, isPlain } from '@/renderer/figure/figureText';
+import { drawTex, drawTexIn, mapMath, type Rgb, type TexColour, OBSIDIAN_INLINE_MATH } from '@/renderer/figure/figureTex';
+import { isPlain, unlinkFigureText } from '@/renderer/figure/figureText';
 import { formatFigure } from '@/renderer/figure/formatFigure';
 import ParamControls from '@/renderer/figure/view/ParamControls.svelte';
 import Playback from '@/renderer/figure/view/Playback.svelte';
@@ -16,7 +16,7 @@ import StepList from '@/renderer/figure/view/StepList.svelte';
 import { validateFigure } from '@/renderer/figure/validateFigure';
 
 export interface FigureHost {
-  /** Renders Markdown into `el` with the chat's renderer; strings pass through `figureText` first. Resolves once MathJax has finished. */
+  /** Renders Markdown into `el` with the chat's renderer; strings pass through `unlinkFigureText` first. Resolves once MathJax has finished. */
   renderMarkdown(el: HTMLElement, markdown: string): Promise<void>;
   /** Draws TeX with MathJax at once; a glyph MathJax has not used before shows once `finishRenderMath` resolves. */
   renderMath(tex: string, display: boolean): HTMLElement;
@@ -31,7 +31,7 @@ const PLAY_STEP_MS = 2000;
 
 const RESIZE_SETTLE_MS = 150;
 
-const MAX_LISTED_STEPS = 6;
+export const MAX_LISTED_STEPS = 6;
 
 const FALLBACK_WIDTH = 480;
 const RENDER_CACHE_LIMIT = 500;
@@ -49,7 +49,7 @@ function instantMathParts(markdown: string): (string | { tex: string; display: b
     plain &&= isPlain(text);
     parts.push(text);
     return '';
-  }, TYPESET_MATH);
+  }, OBSIDIAN_INLINE_MATH);
   return plain ? parts : undefined;
 }
 const RANGE_SAMPLES_PER_PARAM = 12;
@@ -350,17 +350,17 @@ export class FigureView {
 
   private build(figure: FigureData, { hidden }: { hidden: boolean }): Built {
     const renders: Renders = { pending: [], instantMath: false };
-    const colour: TexColour = (color, fill) => this.colour(color, fill);
+    const colour: TexColour = (color, paint) => this.colour(color, paint);
     const drawing: Drawing = {
       markdown: (el, text) => {
         if (typeof text === 'number' || isPlain(text)) {
           el.textContent = typeof text === 'number' ? formatFigure(text) : text;
           return;
         }
-        this.render(el, figureText(drawTexIn(text, colour)), renders);
+        this.render(el, unlinkFigureText(drawTexIn(text, colour)), renders);
       },
       tex: (el, tex) => {
-        this.render(el, figureText(`$$\n${drawTex(tex, colour)}\n$$`), renders);
+        this.render(el, unlinkFigureText(`$$\n${drawTex(tex, colour)}\n$$`), renders);
       },
       prepared: this.prepare(figure),
       lanes: pointerLanes(figure),
@@ -431,7 +431,7 @@ export class FigureView {
       for (const name of figure.key) {
         const item = key.appendChild(div('vicher-figure-key-item'));
         const mark = item.appendChild(createSpan());
-        mark.className = `vicher-figure-key-mark${figure.strokes.has(name) ? ' is-line' : ''}`;
+        mark.className = `vicher-figure-key-mark${figure.lineOnlyGroups.has(name) ? ' is-line' : ''}`;
         markData(mark, { color: drawing.colorOf(name) });
         mark.textContent = ' ';
         drawing.markdown(item.appendChild(createSpan()), name);
@@ -588,8 +588,8 @@ export class FigureView {
     return (Math.floor(this.el.clientWidth) || FALLBACK_WIDTH) - (inset || 0);
   }
 
-  private colour(color: Color, fill: boolean): Rgb {
-    const name = `--vicher-figure-${fill ? 'fill' : 'color'}-${color}`;
+  private colour(color: Color, paint: 'fill' | 'ink'): Rgb {
+    const name = `--vicher-figure-${paint === 'fill' ? 'fill' : 'color'}-${color}`;
     let rgb = this.colours.get(name);
     if (!rgb) {
       rgb = parseColour(computedColour(this.el, `var(${name})`));
@@ -698,7 +698,7 @@ function pointerLanes(figure: FigureData): Map<ElementKey, Lane> {
     const pointers: Extract<FigureNode, { type: 'Pointer' }>[] = [];
     walk(step.root, (node, key) => {
       if (node.type === 'Pointer') pointers.push(node);
-      for (const id of NODE_DEFINITIONS.get(node.type)?.pointable?.(node) ?? []) owner.set(id, key);
+      for (const id of NODE_DEFINITIONS.get(node.type)?.pointerLaneIds?.(node) ?? []) owner.set(id, key);
     });
     for (const pointer of pointers) {
       const key = owner.get(pointer.to);

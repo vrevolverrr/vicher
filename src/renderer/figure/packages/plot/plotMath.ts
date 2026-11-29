@@ -28,40 +28,6 @@ export function niceDomain(low: number, high: number): [number, number] {
   return [round(Math.floor(low / step + 1e-9) * step), round(Math.ceil(high / step - 1e-9) * step)];
 }
 
-const MAX_LINES = 3;
-
-export function wrapLabel(name: string, maxChars: number): { lines: string[]; fits: boolean } {
-  const lines: string[] = [];
-  for (const word of name.split(' ')) {
-    const last = lines.length - 1;
-    if (last >= 0 && lines[last].length + 1 + word.length <= maxChars) lines[last] += ` ${word}`;
-    else lines.push(word);
-  }
-  return { lines, fits: lines.length <= MAX_LINES && lines.every((line) => line.length <= maxChars) };
-}
-
-interface BarStep {
-  from: number;
-  to: number;
-  kind: 'bar' | 'total' | 'up' | 'down';
-  value: number;
-}
-
-export function barSteps(values: readonly (number | null)[], mode: 'bars' | 'waterfall'): BarStep[] {
-  if (mode === 'bars') return values.map((v) => ({ from: 0, to: v ?? 0, kind: 'bar', value: v ?? 0 }));
-  let running = 0;
-  return values.map((v, i) => {
-    if (v === null) return { from: 0, to: running, kind: 'total', value: running };
-    if (i === 0) {
-      running = v;
-      return { from: 0, to: v, kind: 'total', value: v };
-    }
-    const from = running;
-    running += v;
-    return { from, to: running, kind: v >= 0 ? 'up' : 'down', value: v };
-  });
-}
-
 export const minus = (text: string): string => text.replaceAll('-', '−');
 const THOUSANDS_FROM = 10000;
 const TINY_TICK = 1e-3;

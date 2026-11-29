@@ -1,12 +1,12 @@
 import { COLORS } from '@/renderer/figure/marks';
-import { drawTex, drawTexIn, mapMath, texAnchors, texIn, texProblems, TYPESET_MATH } from '@/renderer/figure/figureTex';
+import { drawTex, drawTexIn, mapMath, OBSIDIAN_INLINE_MATH, texAnchors, texIn, texProblems } from '@/renderer/figure/figureTex';
 
-const colour = (_color: string, fill: boolean): readonly [number, number, number] => (fill ? [1, 2, 3] : [10, 20, 30]);
+const colour = (_color: string, paint: 'fill' | 'ink'): readonly [number, number, number] => (paint === 'fill' ? [1, 2, 3] : [10, 20, 30]);
 
 describe('maths spans', () => {
   const typeset = (text: string): string[] => {
     const spans: string[] = [];
-    mapMath(text, (math) => (spans.push(math), math), undefined, TYPESET_MATH);
+    mapMath(text, (math) => (spans.push(math), math), undefined, OBSIDIAN_INLINE_MATH);
     return spans;
   };
 

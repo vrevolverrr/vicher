@@ -20,8 +20,7 @@ describe('fitRange', () => {
 });
 
 describe('fitY', () => {
-  it('fits the y values a 2D plot reaches, bars from zero', () => {
-    expect(fitY({ x: ['a', 'b'], layers: [{ kind: 'bars', values: [95, 105], mode: 'bars' }] })[0]).toBe(0);
+  it('fits the y values a 2D plot reaches', () => {
     expect(fitY({ x: [0, 1], layers: [{ kind: 'line', points: [[0, 95], [1, 105]] }] })).toEqual([94, 106]);
   });
 });

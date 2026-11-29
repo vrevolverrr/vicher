@@ -142,9 +142,9 @@ export class Plot3Chart {
   }
 
   private readColours(): Colours & { edge: string; box: string; halo: string; paper: string } {
-    const ramp = Array.from({ length: RAMP }, (_, i) => parseColour(computedColour(this.el, `var(--vicher-surface-${i + 1})`)));
-    const tints = new Map(COLORS.map((color) => [color as string, parseColour(computedColour(this.el, markInk({ color })!))]));
-    return { ramp, tints, paper: computedColour(this.el, 'var(--background-primary)'), edge: computedColour(this.el, 'var(--vicher-surface-edge)'), box: computedColour(this.el, 'var(--vicher-surface-box)'), halo: computedColour(this.el, 'var(--background-primary)') };
+    const heightRamp = Array.from({ length: RAMP }, (_, i) => parseColour(computedColour(this.el, `var(--vicher-surface-${i + 1})`)));
+    const groupTints = new Map(COLORS.map((color) => [color as string, parseColour(computedColour(this.el, markInk({ color })!))]));
+    return { heightRamp, groupTints, paper: computedColour(this.el, 'var(--background-primary)'), edge: computedColour(this.el, 'var(--vicher-surface-edge)'), box: computedColour(this.el, 'var(--vicher-surface-box)'), halo: computedColour(this.el, 'var(--background-primary)') };
   }
 
   private ink(overlay: { color?: string | undefined }): string {
@@ -169,7 +169,7 @@ export class Plot3Chart {
     }
     const colours = (this.colours ??= this.readColours());
     this.placedThisFrame.clear();
-    const scene = scene3(model, this.view(), { width, height }, colours, (text, px) => this.size(text, 'is-title', px).width, isPlain);
+    const scene = scene3(model, { view: this.view(), size: { width, height }, colours, measure: (text, px) => this.size(text, 'is-title', px).width, canEllipsize: isPlain });
     this.paintCanvas(scene, width, height, colours);
     this.paintSvg(scene, width, height);
     for (const el of this.typeset.values()) if (!this.placedThisFrame.has(el)) el.remove();
@@ -296,10 +296,10 @@ export class Plot3Chart {
     const keep = (box: { x: number; y: number; w: number; h: number }): void => {
       fixed.push({ x0: box.x, y0: box.y, x1: box.x + box.w, y1: box.y + box.h });
     };
-    for (const axis of scene.axes) svg('line', { x1: axis.from[0], y1: axis.from[1], x2: axis.to[0], y2: axis.to[1], class: 'vicher-plot-axis' }, root);
+    for (const axis of scene.tickEdges) svg('line', { x1: axis.from[0], y1: axis.from[1], x2: axis.to[0], y2: axis.to[1], class: 'vicher-plot-axis' }, root);
     for (const tick of scene.ticks) {
       svg('line', { x1: tick.at[0], y1: tick.at[1], x2: tick.to[0], y2: tick.to[1], class: 'vicher-plot-axis' }, root);
-      if (!tick.text) continue;
+      if (tick.text === null) continue;
       svg('text', { x: tick.textAt[0], y: tick.textAt[1], 'text-anchor': tick.anchor, class: 'vicher-plot-tick' }, root, tick.text);
       keep(tick.box);
     }

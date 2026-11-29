@@ -17,7 +17,6 @@ function intersection(a: Rect, b: Rect): { w: number; h: number } {
 const outside = (inner: Rect, outer: Rect) => inner.x < outer.x - EDGE || inner.y < outer.y - EDGE
   || inner.x + inner.w > outer.x + outer.w + EDGE || inner.y + inner.h > outer.y + outer.h + EDGE;
 
-/** `rgb(…)`, `rgba(…)` or `color(srgb …)` as 0–255 channels and alpha; undefined for anything else. */
 export function parseColour(text: string): [number, number, number, number] | undefined {
   const srgb = text.match(/^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/);
   if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
@@ -31,7 +30,6 @@ const luminance = ([r, g, b]: number[]) => {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 };
 
-/** WCAG contrast of `fg` drawn over `bg`, blending a translucent `fg` into the background. */
 export function contrast(fg: string, bg: string): number | undefined {
   const f = parseColour(fg);
   const b = parseColour(bg);
@@ -41,7 +39,6 @@ export function contrast(fg: string, bg: string): number | undefined {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** What is wrong with one measured state of a visual. */
 export function check(state: StateGeometry): Finding[] {
   const found: Finding[] = [];
   const add = (check: string, detail: string) => found.push({ check, detail });
@@ -69,7 +66,6 @@ export function check(state: StateGeometry): Finding[] {
   return found;
 }
 
-/** A visual whose height changes between steps makes the reply below it jump. */
 export function heightJumps(states: StateGeometry[]): Finding[] {
   const steps = states.filter(({ state }) => state.startsWith('step:'));
   if (steps.length < 2) return [];
@@ -82,14 +78,12 @@ export type Snapshot = [kind: string, text: string, x: number, y: number, w: num
 
 const round = (value: number) => Math.round(value / 2) * 2;
 
-/** Text boxes rounded to 2 px, the golden for one state. */
 export function snapshot(state: StateGeometry): Snapshot {
   return state.texts
     .map((box): Snapshot[number] => [box.kind, box.text, round(box.x), round(box.y), round(box.w), round(box.h)])
     .sort((a, b) => a[3] - b[3] || a[2] - b[2] || a[1].localeCompare(b[1]));
 }
 
-/** How `now` differs from the golden: texts gone, new, or moved or resized by more than `tolerance` px. */
 export function compare(golden: Snapshot, now: Snapshot, tolerance = 2): string[] {
   const key = (box: Snapshot[number]) => `${box[0]}|${box[1]}`;
   const pool = new Map<string, Snapshot[number][]>();

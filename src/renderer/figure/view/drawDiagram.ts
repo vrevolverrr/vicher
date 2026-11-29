@@ -1,4 +1,4 @@
-import { type Extent, type Room } from '@/renderer/figure/packages/diagram/diagramExtent';
+import { type Extent, type Overhang } from '@/renderer/figure/packages/diagram/diagramExtent';
 import { estimateLabel, labelOf, layoutDiagram, type LabelSize } from '@/renderer/figure/packages/diagram/layoutDiagram';
 import type { ColorOf } from '@/renderer/figure/marks';
 import { arrowHeads, div, type Markdown, markData, markInk, measureBoxes, svg, textInk } from '@/renderer/figure/view/dom';
@@ -8,10 +8,10 @@ type Diagram = Extract<FigureNode, { type: 'Diagram' }>;
 
 /**
  * Draws a Diagram showing `extent` within `available` pixels of width, y upwards, scaled to fit; call again after a resize.
- * Returns the room past the border this drawing needs; it keeps at least `keep`, so every step of a figure can share the most
+ * Returns the overhang this drawing needs; it keeps at least `keep`, so every step of a figure can share the most
  * any step needs and nothing moves between them.
  */
-export function drawDiagram(el: HTMLElement, diagram: Diagram, extent: Extent, available: number, markdown: Markdown, keep?: Room, colorOf: ColorOf = () => undefined): Room {
+export function drawDiagram(el: HTMLElement, diagram: Diagram, extent: Extent, available: number, markdown: Markdown, keep?: Overhang, colorOf: ColorOf = () => undefined): Overhang {
   const paint = (el: HTMLElement | SVGElement, { group, state }: { group?: string | undefined; state?: string | undefined }): string | undefined => {
     const marks = { group, color: colorOf(group), state };
     const ink = el instanceof SVGElement ? markInk(marks) : textInk(marks);

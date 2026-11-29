@@ -39,7 +39,7 @@ export interface Definition<Name extends string = string, F extends Fields = Fie
   check?(node: CheckNode<Name, F, V, C>, ctx: CheckContext): void;
   extraIds?(node: CheckNode<Name, F, V, C>): readonly string[];
   /** Ids a `Pointer` marks beside this element; the view keeps a lane for them over every step. */
-  pointable?(node: CheckNode<Name, F, V, C>): readonly string[];
+  pointerLaneIds?(node: CheckNode<Name, F, V, C>): readonly string[];
 }
 
 export function component<const Name extends string, const F extends Fields = Fields, const V extends Readonly<Record<string, Variant>> = Record<never, never>, const C extends readonly string[] | undefined = undefined>(definition: Definition<Name, F, V, C>): Definition<Name, F, V, C> {

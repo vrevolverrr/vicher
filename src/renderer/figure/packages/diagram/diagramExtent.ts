@@ -32,9 +32,9 @@ export function bounds(points: Iterable<readonly [number, number]>): Extent {
   return [x0, y0, x1, y1];
 }
 /** Pixels a drawing reaches past its border on each side, for marks drawn off their points and labels pushed outside. */
-export type Room = Readonly<{ left: number; top: number; right: number; bottom: number }>;
+export type Overhang = Readonly<{ left: number; top: number; right: number; bottom: number }>;
 
-export const widen = (a: Room, b: Room = a): Room => ({
+export const widen = (a: Overhang, b: Overhang = a): Overhang => ({
   left: Math.max(a.left, b.left),
   top: Math.max(a.top, b.top),
   right: Math.max(a.right, b.right),

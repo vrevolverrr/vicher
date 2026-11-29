@@ -1,5 +1,3 @@
-// Runs inside the bench vault's Obsidian window (bundled to one script by run.ts): plays a reply in a fresh chat and
-// measures each visual in it. It reports raw geometry; checks.ts decides what is wrong.
 import type { Rect, StateGeometry, TextBox, VisualInfo } from './geometry';
 
 interface ChatView {
@@ -22,7 +20,6 @@ const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve); s
 let view: ChatView | null = null;
 let dark: boolean | null = null;
 
-/** Resolves once the element has had no DOM change for `quiet` ms, or after `max` ms. */
 async function settle(el: Element, quiet = 250, max = 8000): Promise<void> {
   let last = performance.now();
   const observer = new MutationObserver(() => { last = performance.now(); });
@@ -97,7 +94,6 @@ function setRange(input: HTMLInputElement, value: number): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Puts visual `index` at `width` px in `state` (`step:n` or `param:i:value`) and measures it. */
 export async function measure(index: number, width: number, state: string): Promise<StateGeometry> {
   const el = visuals()[index];
   if (!el) throw new Error(`No visual ${index}`);
@@ -131,7 +127,6 @@ function background(el: Element | null): string {
   return getComputedStyle(document.body).backgroundColor;
 }
 
-/** The nearest ancestor that clips its content, up to the visual itself. */
 function clipper(el: Element, root: Element): Element | null {
   for (let at = el.parentElement; at; at = at.parentElement) {
     if (at instanceof SVGSVGElement) return at;
@@ -142,7 +137,6 @@ function clipper(el: Element, root: Element): Element | null {
   return null;
 }
 
-/** An SVG text turned nearer upright than flat, like a Plot's y-axis title. */
 function sideways(el: Element): boolean {
   const m = el instanceof SVGGraphicsElement ? el.getCTM() : null;
   return !!m && Math.abs(m.b) > Math.abs(m.a);
@@ -207,10 +201,6 @@ const frame3 = (root: Element) => root.querySelector<HTMLElement>('.vicher-figur
 const angleOf = (root: Element) => /azimuth (-?\d+)°, elevation (-?\d+)°/.exec(frame3(root)?.getAttribute('aria-label') ?? '')?.slice(1).map(Number) ?? null;
 const key = (target: HTMLElement, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name }));
 
-/**
- * The shown step's 3D Plots in visual `index`: the share of canvas pixels painted, SVG marks and typeset labels that
- * fall outside the drawing (cut off by its frame), and how many 3D canvases in the visual hold a bitmap.
- */
 export function inspect3(index: number): { painted: number[]; outside: string[]; live: number; shown: number } | null {
   const root = visuals()[index];
   const charts = [...(root?.querySelectorAll<HTMLElement>('.vicher-figure-step.is-current .vicher-plot3') ?? [])];
@@ -246,7 +236,6 @@ export function inspect3(index: number): { painted: number[]; outside: string[];
   return { painted, outside, live, shown: charts.length };
 }
 
-/** Turns visual `index`'s 3D Plot, then changes step, churns its sliders while turning, and resizes it; lists where the angle was lost. */
 export async function angleKept(index: number): Promise<string[]> {
   const root = visuals()[index];
   const target = root && frame3(root);
@@ -295,15 +284,10 @@ export async function angleKept(index: number): Promise<string[]> {
   return problems;
 }
 
-/** Back to the Plot's own view, so the next theme measures the angle the goldens were taken at. */
 function resetAngle(root: HTMLElement): void {
   frame3(root)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 }
 
-/**
- * Turns visual `index`'s first 3D Plot 5° a frame for 120 frames (or 3 s), with the arrow key a drag also redraws
- * through, and times the frames. Null when the visual has no 3D Plot.
- */
 export async function turnTimes(index: number): Promise<{ frames: number; dropped: number; p95: number; median: number } | null> {
   const root = visuals()[index];
   const target = root && frame3(root);
@@ -312,15 +296,12 @@ export async function turnTimes(index: number): Promise<{ frames: number; droppe
   await frame();
   const times: number[] = [];
   const start = performance.now();
-  // At most 3 s: a frame slower than that already answers the question, and a longer run freezes the window.
   for (let i = 0; i < 120 && performance.now() - start < 3_000; i += 1) {
     key(target, 'ArrowRight');
-    // A window the OS is not drawing gets no frames; give up rather than wait forever.
     const at = await new Promise<number>((resolve) => { requestAnimationFrame(resolve); setTimeout(() => resolve(-1), 500); });
     if (at < 0) throw new Error('the bench window got no animation frames; it must be in front');
     times.push(at);
   }
-  // The turn stops at 3 s, so how far it got depends on the machine's speed.
   resetAngle(root);
   await frame();
   const gaps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);

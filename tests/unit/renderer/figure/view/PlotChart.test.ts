@@ -24,13 +24,13 @@ afterEach(() => {
 
 describe('PlotChart', () => {
   it('lists a set of dots in the legend by its name and writes nothing beside them', () => {
-    const { chart: plot } = chart(480, { x: [0, 1], y: [0, 1], layers: [{ kind: 'dot', x: 0, y: 0, name: 'nodes' }, { kind: 'dot', x: 1, y: 0 }] });
+    const { chart: plot } = chart(480, { x: [0, 1], y: [0, 1], layers: [{ kind: 'dot', x: 0, y: 0, legendName: 'nodes' }, { kind: 'dot', x: 1, y: 0 }] });
     expect([...plot.el.querySelectorAll('.vicher-plot-key')].map((key) => key.textContent)).toEqual(['nodes']);
     expect(plot.el.querySelectorAll('.vicher-plot-label')).toHaveLength(0);
   });
 
   it('gives each named set of dots its own colour, in the legend too', () => {
-    const set = (name: string, y: number): PlotModel['layers'] => [0, 1].map((x) => ({ kind: 'dot', x, y, name }));
+    const set = (name: string, y: number): PlotModel['layers'] => [0, 1].map((x) => ({ kind: 'dot', x, y, legendName: name }));
     const { chart: plot } = chart(480, { x: [0, 1], y: [0, 1], layers: [...set('A', 0), ...set('B', 1)] });
     const fills = [...plot.el.querySelectorAll('svg .vicher-plot-dot')].map((dot) => dot.getAttribute('fill'));
     const swatches = [...plot.el.querySelectorAll<HTMLElement>('.vicher-plot-swatch')].map((swatch) => swatch.style.getPropertyValue('--vicher-swatch'));

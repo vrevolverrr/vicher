@@ -1,9 +1,8 @@
-// Checks a figure's 3D Plots straight from `scene3`, with no window: finite geometry, ticks and overlays inside the
-// frame, and paint order against a depth buffer, over many views and widths. The canvas paints exactly this order.
 import type { FigureNode } from '@/renderer/figure/FigureData';
 import type { Plot3Model, View } from '@/renderer/figure/packages/plot3/Plot3Model';
 import { plot3Model } from '@/renderer/figure/plotModels';
 import { meshOf, paintOrder, scene3, textWidth, type Xy } from '@/renderer/figure/packages/plot3/scene3';
+import { plot3HeightAt } from '@/renderer/figure/view/components/PlotViews';
 import { depthErrors } from '../../tests/depthErrors';
 import type { Finding } from './checks';
 import { runFigure } from './runProgram';
@@ -14,11 +13,8 @@ const VIEWS: View[] = [
   { azimuth: 210, elevation: -60 }, { azimuth: 135, elevation: 45 },
 ];
 const WIDTHS = [260, 320, 480, 720, 1200];
-/** As `FigureView` sizes a Plot. */
-const heightOf = (width: number): number => Math.min(360, (width * 2) / 3);
-const COLOURS = { ramp: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]] as const };
+const COLOURS = { heightRamp: [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]] as const };
 const CHAR = 7;
-/** Depth-order errors above this share of covered points are reported. */
 const DEPTH_LIMIT = 0.005;
 
 export interface Plot3Report { findings: Finding[]; faces: number }
@@ -37,28 +33,27 @@ function checkScene(model: Plot3Model, name: string, add: (check: string, detail
   let faces = 0;
   for (const view of [model.view, ...VIEWS]) {
     for (const width of WIDTHS) {
-      const height = heightOf(width);
+      const height = plot3HeightAt(width);
       const at = `${name} at ${width}px, azimuth ${view.azimuth}, elevation ${view.elevation}`;
       let scene;
       try {
-        scene = scene3(model, view, { width, height }, COLOURS);
+        scene = scene3(model, { view, size: { width, height }, colours: COLOURS });
       } catch (error) {
         add('scene-throws', `${at}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
       faces = Math.max(faces, scene.faces.length);
       const points: Xy[] = [
-        ...scene.faces.flatMap((face) => face.pts), ...scene.box.flat(), ...scene.axes.flatMap((axis) => [axis.from, axis.to]),
+        ...scene.faces.flatMap((face) => face.pts), ...scene.box.flat(), ...scene.tickEdges.flatMap((axis) => [axis.from, axis.to]),
         ...scene.ticks.flatMap((tick) => [tick.at, tick.to, tick.textAt]), ...scene.titles.map((title) => title.at),
       ];
       const bad = points.filter((p) => !finite(p)).length;
       if (bad) add('nan-geometry', `${at}: ${bad} points are not finite`);
       const fills = scene.faces.filter((face) => !/^rgb\(\d+, \d+, \d+\)$/.test(face.fill));
       if (fills.length) add('bad-fill', `${at}: ${fills.length} faces filled "${fills[0].fill}"`);
-      for (const text of [...scene.ticks.map((tick) => ({ at: tick.textAt, text: tick.text, anchor: tick.anchor, vertical: false })), ...scene.titles]) {
+      for (const text of [...scene.ticks.map((tick) => ({ at: tick.textAt, text: tick.text ?? '', anchor: tick.anchor, vertical: false })), ...scene.titles]) {
         const w = textWidth(text.text, CHAR / 0.58);
         const left = text.anchor === 'start' ? text.at[0] : text.anchor === 'end' ? text.at[0] - w : text.at[0] - w / 2;
-        // An upright title runs up from its centre, so its text is as tall as it is long.
         const [x0, x1, y0, y1] = text.vertical ? [text.at[0] - 7, text.at[0] + 7, text.at[1] - w / 2, text.at[1] + w / 2] : [left, left + w, text.at[1] - 12, text.at[1]];
         if (x0 < -1 || x1 > width + 1 || y0 < -1 || y1 > height + 1) {
           add('text-outside', `${at}: "${text.text.slice(0, 40)}" at (${Math.round(x0)}, ${Math.round(y1)}) leaves the ${width} × ${height} frame`);
@@ -74,7 +69,6 @@ function checkScene(model: Plot3Model, name: string, add: (check: string, detail
     const mesh = meshOf(model, COLOURS);
     if (mesh.faces.length) {
       const share = depthErrors(mesh.faces, paintOrder(mesh, view), view);
-      // A flat surface seen edge-on covers no point: nothing to order.
       if (share > DEPTH_LIMIT) add('depth-order', `${name} at azimuth ${view.azimuth}, elevation ${view.elevation}: ${(share * 100).toFixed(2)}% of covered points paint the wrong face on top`);
     }
   }
@@ -91,7 +85,6 @@ function checkScene(model: Plot3Model, name: string, add: (check: string, detail
   return faces;
 }
 
-/** Runs the program and checks every 3D Plot in its first and last steps. */
 export async function checkPlots3(source: string): Promise<Plot3Report | null> {
   const result = await runFigure(source);
   if ('error' in result) return null;
@@ -101,7 +94,6 @@ export async function checkPlots3(source: string): Promise<Plot3Report | null> {
   const findings: Finding[] = [];
   const seen = new Set<string>();
   const add = (check: string, detail: string): void => {
-    // One finding per check and plot, so a fault at every view reads once.
     const key = `${check}|${detail.split(' at ')[0]}`;
     if (seen.has(key)) return;
     seen.add(key);

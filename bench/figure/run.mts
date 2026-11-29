@@ -1,7 +1,3 @@
-// Figure bench: draws figure and Mermaid fixtures in a real Obsidian window and checks the layout of every state.
-// Reports to promptfoo (`npx promptfoo view`) and to out/<time>/contact.html.
-// npm run bench:figures -- [--only=text] [--source=stress,demo,generated] [--widths=320,480,720] [--themes=light,dark] [--update] [--keep]
-// Needs Obsidian running with its CLI on. Opens a throwaway vault in a second window and removes it afterwards.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -38,7 +34,6 @@ const widths = args.widths.split(',').map(Number);
 const themes = args.themes.split(',');
 const sources = new Set(args.source.split(','));
 
-/** `expect` lists the 3D geometry checks a stress fixture trips by design, from its `// expect: check, check` first line. */
 interface Fixture { id: string; source: 'stress' | 'demo' | 'generated'; reply: string; caseId?: string; expect?: string[] }
 
 const fence = (kind: string, text: string) => `\`\`\`${kind}\n${text}\n\`\`\``;
@@ -82,7 +77,6 @@ async function pageScript(): Promise<string> {
   return `${out.outputFiles[0].text}; window.__vicherBench = __vicherBench; "ok"`;
 }
 
-/** Which states to measure: the steps (first, last and a few between), then each slider at both ends and back. */
 function statesOf(visual: VisualInfo): string[] {
   const n = visual.steps;
   const picked = n <= MAX_STEPS ? [...Array(n).keys()] : [...new Set(Array.from({ length: MAX_STEPS }, (_, i) => Math.round(i * (n - 1) / (MAX_STEPS - 1))))];
@@ -106,8 +100,6 @@ async function main(): Promise<void> {
   await mkdir(path.join(outDir, 'shots'), { recursive: true });
 
   const rows: Row[] = [];
-  // 3D Plots are checked from their geometry first, with no window; the most faces any of a fixture's Plots draws decides
-  // whether its canvas may be blank.
   const faces3 = new Map<string, number>();
   for (const fixture of fixtures) {
     for (const { text } of splitReply(fixture.reply, true).filter(({ kind }) => kind === 'figure')) {
@@ -131,7 +123,6 @@ async function main(): Promise<void> {
 
     for (const [f, fixture] of fixtures.entries()) {
       process.stdout.write(`[${f + 1}/${fixtures.length}] ${fixture.id}`);
-      // Generated replies change with every eval run, so only stress and demo fixtures keep goldens.
       const goldenFile = fixture.source === 'generated' ? null : path.join(GOLDEN, fixture.source, `${fixture.id.slice(fixture.source.length + 1)}.json`);
       const goldens: Record<string, Snapshot> = goldenFile && existsSync(goldenFile) ? JSON.parse(await readFile(goldenFile, 'utf8')) : {};
       let goldensChanged = false;
@@ -186,8 +177,6 @@ async function main(): Promise<void> {
               const jumps = heightJumps(measured);
               if (jumps.length) rows.push({ fixture: fixture.id, source: fixture.source, visual: v, kind: visual.kind, theme, width, state: 'steps', findings: jumps });
             }
-            // A 3D Plot keeps its angle through steps, slider churn and a resize; it turns within a frame, and at 30 fps on a
-            // CPU slowed 4× even at 1200 px. Once per visual, in the first theme.
             if (theme === themes[0] && faces3.has(fixture.id)) {
               await evalJson(vault, `__vicherBench.measure(${v}, ${Math.max(...widths)}, "step:0")`);
               const lost = await evalJson<string[]>(vault, `__vicherBench.angleKept(${v})`);
@@ -198,7 +187,6 @@ async function main(): Promise<void> {
                 try {
                   const turn = await evalJson<{ frames: number; dropped: number; p95: number; median: number } | null>(vault, `__vicherBench.turnTimes(${v})`);
                   if (!turn) continue;
-                  // A frame this slow at full speed would block the window for many seconds once the CPU is slowed.
                   if (rate === 1 && turn.median > 100) {
                     rows.push({ fixture: fixture.id, source: fixture.source, visual: v, kind: visual.kind, theme, width, state: 'turn-1x', findings: [{ check: 'slow-turn', detail: `median frame ${turn.median.toFixed(0)} ms at ${width}px; the slowed runs were skipped` }] });
                     break;
@@ -236,10 +224,8 @@ async function main(): Promise<void> {
   process.stdout.write(`\n${clean}. npx promptfoo view shows the run; ${path.relative(process.cwd(), outDir)}/contact.html has every shot\n`);
 }
 
-/** A row's promptfoo column: its theme and pane width for a layout state, or `fixture` for the checks made once per fixture. */
 const columnOf = (row: Row): string => (/^(step:|param:|steps$)/.test(row.state) ? `${row.theme} ${row.width}px` : 'fixture');
 
-/** Records the run as a promptfoo eval: a test per fixture, a column per theme and width, a metric per check. */
 async function promptfooReport(fixtures: Fixture[], rows: Row[], meta: object): Promise<string> {
   // Each line starts with its check, which the assertions match on; TeX labels carry line breaks.
   const lines = (row: Row): string[] => [
