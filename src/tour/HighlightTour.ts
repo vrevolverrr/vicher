@@ -1,6 +1,5 @@
 import type { TourStep } from '@/chat/ChatRecord';
 
-/** What a tour draws on. Rendering and the editor sit behind it, so the tour's timing tests without Obsidian. */
 export interface TourStage {
   /** Brings the step on screen and resolves once it shows. False when it cannot be placed. A stage must not draw after `signal` aborts. */
   show(step: TourStep, signal: AbortSignal): Promise<boolean>;
@@ -8,7 +7,6 @@ export interface TourStage {
   timing(ms: number): void;
   /** The tour has nothing on screen to point at for now. The stage lets the last mark go after a moment. */
   rest(): void;
-  /** Takes every mark away at once. */
   clear(): void;
 }
 
@@ -21,12 +19,9 @@ const MIN_DWELL_MS = 2000;
 const MAX_DWELL_MS = 7000;
 const BASE_DWELL_MS = 1200;
 const MS_PER_CHARACTER = 35;
-// After the student lets go of a held step, it stays this long so the text they were reading does not vanish.
 const GRACE_MS = 1500;
-// A reply that points at this many places is not pointing at anything.
 const MAX_STEPS = 12;
 
-/** Time to read the marked text and the comment beside it. */
 export function dwell({ quote, comment }: TourStep): number {
   return Math.min(MAX_DWELL_MS, Math.max(MIN_DWELL_MS, BASE_DWELL_MS + MS_PER_CHARACTER * (quote.length + (comment?.length ?? 0))));
 }
@@ -70,13 +65,11 @@ export class HighlightTour {
     if (!this.playing) void this.loop();
   }
 
-  /** Tells `listener` which step is on screen; returns the way to stop listening. */
   subscribe(listener: (event: TourEvent) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   }
 
-  /** Plays `steps` from the one at `from`, in place of whatever was playing, with their marks cleared first. */
   playFrom(steps: readonly TourStep[], from: number): void {
     this.reset();
     this.steps = [...steps];
@@ -84,7 +77,6 @@ export class HighlightTour {
     if (this.upNext < this.steps.length) void this.loop();
   }
 
-  /** While held, a step stays on screen however long it has been there. */
   hold(held: boolean): void {
     this.held = held;
     if (!held) this.release?.();

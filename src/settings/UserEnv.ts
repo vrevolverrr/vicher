@@ -6,7 +6,6 @@ interface ParsedEnv {
   invalid: number[];
 }
 
-/** Reads `NAME=value` lines. A value may be wrapped in matching quotes; a later line with the same name wins. */
 export function parseEnv(text: string): ParsedEnv {
   const env: Record<string, string> = {};
   const invalid: number[] = [];
@@ -29,15 +28,10 @@ function unquote(value: string): string {
   return value.length >= 2 && (quote === '"' || quote === '\'') && value.at(-1) === quote ? value.slice(1, -1) : value;
 }
 
-/**
- * The environment variables added to every agent process, kept as the text the student typed. `read` and `write`
- * are a secret in Obsidian's secret storage, so the values never reach the plugin's data file.
- */
 export class UserEnv {
   constructor(
     private readonly read: () => string | null,
     private readonly write: (text: string) => void,
-    /** Called after a save that changed the variables, not one that only changed a comment or a blank line. */
     private readonly onChange: () => void,
   ) {}
 
@@ -52,7 +46,6 @@ export class UserEnv {
     if (Object.keys(before).length !== Object.keys(after).length || Object.entries(after).some(([name, value]) => before[name] !== value)) this.onChange();
   }
 
-  /** Read when a process starts, so it always gets the current text. */
   resolve(): Record<string, string> {
     return parseEnv(this.text).env;
   }

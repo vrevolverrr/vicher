@@ -3,14 +3,12 @@ import { type App, type Plugin, PluginSettingTab, type SettingDefinitionItem } f
 import { AGENT_IDS, DEFAULT_AGENT, PROVIDERS } from '@/agents/providers';
 import { parseEnv, UserEnv } from '@/settings/UserEnv';
 
-/** The secret in Obsidian's secret storage that holds the environment variables' text. */
 const SECRET = 'vicher-environment';
 
 export function obsidianUserEnv(app: App, onChange: () => void): UserEnv {
   return new UserEnv(() => app.secretStorage.getSecret(SECRET), (text) => app.secretStorage.setSecret(SECRET, text), onChange);
 }
 
-/** Vicher's settings page. */
 export class VicherSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: Plugin, private readonly env: UserEnv) {
     super(app, plugin);

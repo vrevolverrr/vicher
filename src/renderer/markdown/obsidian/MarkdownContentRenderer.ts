@@ -49,11 +49,9 @@ export class MarkdownContentRenderer {
   constructor(
     private readonly app: App,
     private readonly component: Component,
-    /** The note that links and image embeds resolve against. */
     private readonly getSourcePath: () => string,
   ) {}
 
-  /** Renders Markdown into `el`, replacing any earlier render of it, then runs `after` on the result. */
   async render(
     el: HTMLElement,
     markdown: string,
@@ -75,7 +73,6 @@ export class MarkdownContentRenderer {
     try {
       const normalizedMarkdown = normalizeLatexMathDelimiters(markdown);
       const safeMarkdown = escapeModelMarkdown(normalizedMarkdown);
-      // Model output must never reach a code processor such as dataviewjs or inline `$=`.
       const displayOnlyCodeFences = prepareDisplayOnlyCodeFences(safeMarkdown);
       const displayOnlyInlineCode = prepareDisplayOnlyInlineCode(displayOnlyCodeFences.markdown);
       const sourcePath = this.getSourcePath();

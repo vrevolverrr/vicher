@@ -1,7 +1,6 @@
 <script lang="ts" module>
   /** An image shows a small thumbnail from `src`; a file, which has none, shows an icon. */
   export interface AttachmentChip {
-    /** Names the chip across updates, so a chip that stays is not redrawn. */
     key: string;
     name: string;
     src?: string;
@@ -14,10 +13,6 @@
   import { icon } from '@/shared/view/icon';
   import { arrive, leave, type ChipExit } from '@/shared/view/motion';
 
-  /**
-   * The chips for what the next message carries besides text, each with a button to take it off. They join the
-   * context chips in the tray they are mounted into, after them, and animate the same way.
-   */
   interface Props {
     onRemove: (key: string) => void;
   }

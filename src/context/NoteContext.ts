@@ -9,20 +9,16 @@ export interface NoteSelection {
   startLine?: number;
   /** 1-indexed; set for a paged document such as a PDF. */
   page?: number;
-  /** Tells two selections of the same note apart: the text and, where positions exist, where it sits. */
   key: string;
 }
 
-/** A selection as a turn keeps it: where it was and what it said, without the key that tells live selections apart. */
 export type NoteQuote = Omit<NoteSelection, 'key'>;
 
-/** What the chips above the input show: the open note and the selection a turn sent now would carry. */
 export interface OpenDocumentState {
   note?: { path: string; icon: string; label: string; excluded: boolean } | null;
   selection?: { lines: number; source?: 'chat' } | null;
 }
 
-/** What the editor shows right now: the open note and its selection, if any. */
 export interface NoteSource {
   path: string;
   selection: NoteSelection | null;
@@ -94,7 +90,6 @@ export class NoteContext {
   }
 }
 
-/** The quote a turn keeps from the selection it carried; a blank selection is not one. */
 export function quoteOf(selection: NoteQuote | undefined): NoteQuote | undefined {
   if (!selection?.text.trim()) return undefined;
   const { text, path, startLine, page, source } = selection;

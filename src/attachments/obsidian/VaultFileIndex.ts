@@ -10,11 +10,6 @@ export interface MentionFile extends SkillOption {
   fullPath: string;
 }
 
-/**
- * Every vault file but the images, and every folder, kept in memory for `@` mentions. Images attach through the image path instead.
- * The index is built at the first search, after the workspace is up, so startup pays nothing; events before then change nothing.
- * A folder delete or rename drops it to be rebuilt at the next search, since Obsidian's events for a folder's children are not relied on.
- */
 export class VaultFileIndex {
   private search: FileSearch | null = null;
 
@@ -33,7 +28,6 @@ export class VaultFileIndex {
     );
   }
 
-  /** The best matches for the query, or the files opened most recently for an empty one. */
   find(query: string, limit: number): MentionFile[] {
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) return [];
@@ -62,6 +56,7 @@ export class VaultFileIndex {
 
   private forget(file: TAbstractFile, path: string): void {
     if (file instanceof TFile) this.search?.remove(path);
+    // Obsidian's events for a folder's children are not relied on, so a folder change rebuilds at the next search.
     else this.search = null;
   }
 }

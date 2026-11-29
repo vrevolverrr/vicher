@@ -39,7 +39,7 @@ const SAFE = { images: false, links: false, math: diagramMath } as const;
 
 /**
  * Replaces each rendered ```` ```mermaid ```` code block in `el` with its diagram, drawn by Pele, which emits
- * no scripts or event handlers. A block that fails to draw stays as code.
+ * no scripts or event handlers.
  */
 export async function renderMermaidDiagrams(
   app: App,
@@ -89,7 +89,6 @@ function titleOf(type: string): string {
 
 const CLOSE_MS = 200;
 
-/** The diagram filling most of the window, to pan and zoom around a large one. It grows out of its card and back. */
 class DiagramModal extends Modal {
   private diagram: Pele.Mounted | null = null;
   private closing = false;
@@ -116,7 +115,6 @@ class DiagramModal extends Modal {
     else super.close();
   }
 
-  /** Animates between the card's box and the modal's, with the backdrop fading alongside. */
   private morph(back: boolean): boolean {
     if (!canAnimate(this.modalEl)) return false;
     const from = this.origin.getBoundingClientRect();
@@ -126,7 +124,6 @@ class DiagramModal extends Modal {
     const dy = from.top + from.height / 2 - (to.top + to.height / 2);
     const card = { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0 };
     const open = { transform: 'none', opacity: 1 };
-    // Only the way back holds its last frame, until the modal is removed.
     const timing: KeyframeAnimationOptions = back
       ? { duration: CLOSE_MS, easing: ease('in'), fill: 'forwards' }
       : { duration: 320, easing: ease('out') };

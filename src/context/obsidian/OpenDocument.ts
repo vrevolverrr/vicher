@@ -7,8 +7,7 @@ import { lineCount } from '@/shared/lineCount';
 import { readViewport } from '@/shared/obsidian/viewport';
 
 /**
- * Follows what the next turn will carry from the open document, and reads it fresh when the turn is sent.
- * It follows the editor until `owner` closes. Obsidian has no selection event, so it listens to the browser's
+ * Obsidian has no selection event, so it listens to the browser's
  * `selectionchange` (which CodeMirror also uses, hence the frame of delay) and to the events that change the open note.
  * Focus inside the owner's pane keeps a reading-view selection that the browser clears when the input takes focus.
  */
@@ -49,7 +48,6 @@ export class OpenDocument {
     return this.context.note?.path ?? '';
   }
 
-  /** What a turn sent now would carry. */
   read(): Pick<ChatContext, 'note' | 'selection'> {
     this.refresh();
     const { note } = this.context;
@@ -134,7 +132,6 @@ export class OpenDocument {
     };
   }
 
-  /** Reading view and other documents (a PDF, a Base) have no editor selection, so read the text the student marked in the page. */
   private pageSelection(view: FileView, path: string): NoteSelection | null {
     const selection = view.containerEl.ownerDocument.getSelection();
     const text = selection?.toString() ?? '';

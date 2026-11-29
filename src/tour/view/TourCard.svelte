@@ -10,10 +10,6 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
 
-  /**
-   * The comment card of the tour. The overlay places it each frame and measures it, so its element is handed out;
-   * `hold` runs when the pointer or focus enters the card (true) and leaves it (false).
-   */
   interface Props {
     hold: (held: boolean) => void;
   }
@@ -36,14 +32,13 @@
     restart(card, 'is-in');
   }
 
-  /** Drains the line on the card's bottom edge over `ms`; it freezes while the pointer is on the card. */
   export function setTiming(ms: number): void {
     bar.style.setProperty('--vicher-tour-ms', `${ms}ms`);
     restart(bar, 'is-timing');
   }
 </script>
 
-<!-- A screen reader reads each comment as it appears. `class:` toggles one class, so the `is-in` the overlay adds survives. -->
+<!-- `class:` toggles one class, so the `is-in` that `restartIn` adds survives. -->
 <div
   bind:this={card}
   class="vicher-tour-card"

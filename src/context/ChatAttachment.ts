@@ -10,7 +10,6 @@ export interface ChatImage {
   name: string;
 }
 
-/** A file a message names by path. Vicher never copies it: the agent reads it with its own tools. */
 export interface ChatFile {
   kind: 'file';
   /** Absolute. */
@@ -29,15 +28,12 @@ export interface ChatPaste {
 
 export type ChatAttachment = ChatImage | ChatFile | ChatPaste;
 
-/** An attachment kept in the plugin folder, which goes when its chat does. */
 export type StoredAttachment = ChatImage | ChatPaste;
 
-/** Where the agent reads an attachment, given the folder a stored attachment's path is relative to. */
 export function attachmentFilePath(attachment: ChatAttachment, root: string): string {
   return attachment.kind === 'file' ? attachment.path : `${root}/${attachment.path}`;
 }
 
-/** A file the message names with a token in its text rather than showing as a chip. */
 export function isMention(attachment: ChatAttachment): attachment is ChatFile & { token: string } {
   return attachment.kind === 'file' && attachment.token !== undefined;
 }
@@ -46,7 +42,6 @@ export function isStored(attachment: ChatAttachment): attachment is StoredAttach
   return attachment.kind !== 'file';
 }
 
-/** The picked files by what the message says to name each, to the path shown on hover. */
 export function mentionPaths(attachments: readonly ChatAttachment[]): Map<string, string> {
   return new Map(attachments.filter(isMention).map(({ token, path }) => [token, path]));
 }
@@ -57,7 +52,6 @@ export interface TurnFile {
   mention?: string;
 }
 
-/** The files and pastes a turn names, by absolute path. A paste is always carried, being long. */
 export function turnFiles(attachments: readonly ChatAttachment[], root: string, fileMention?: (path: string) => string | undefined): TurnFile[] {
   return attachments.flatMap((attachment) => {
     if (attachment.kind === 'image') return [];
@@ -72,17 +66,14 @@ export function attachmentKey({ kind, path }: ChatAttachment): string {
   return `${kind}:${path}`;
 }
 
-/** The file extension of each image type an agent takes. */
 export const IMAGE_EXTENSIONS: Record<ImageMediaType, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
-/** The type of an image file by its extension, or null for any other file. */
 export function mediaTypeOfExtension(extension: string): ImageMediaType | null {
   const lower = extension.toLowerCase();
   const type = `image/${lower === 'jpg' ? 'jpeg' : lower}`;
   return isImageMediaType(type) ? type : null;
 }
 
-/** The images among the attachments as files the agent reads, given the folder their paths are relative to. */
 export function turnImages(attachments: readonly ChatAttachment[], root: string): TurnImage[] {
   return attachments.flatMap((attachment) => (attachment.kind === 'image' ? [{ path: attachmentFilePath(attachment, root), mediaType: attachment.mediaType }] : []));
 }
@@ -91,18 +82,14 @@ export function isImageMediaType(value: unknown): value is ImageMediaType {
   return typeof value === 'string' && Object.hasOwn(IMAGE_EXTENSIONS, value);
 }
 
-/** The most of a file a turn carries. Beyond it the agent reads the file itself. */
 export const INLINE_MAX_BYTES = 32 * 1024;
 export const INLINE_MAX_LINES = 800;
 
-/** A NUL this early marks a binary file. */
 const SNIFF_BYTES = 8192;
 
-/** The start of a text file, whole lines only. */
 export interface FileText {
   text: string;
   lines: number;
-  /** The file goes on past `text`. */
   truncated: boolean;
 }
 
@@ -128,7 +115,6 @@ export function fileText(head: Uint8Array, size: number): FileText | null {
   return joined.trim() ? { text: joined, lines: lines.length, truncated } : null;
 }
 
-/** The start of each file that is text, by path. */
 export async function readTexts(paths: readonly string[]): Promise<Map<string, FileText>> {
   const texts = new Map<string, FileText>();
   await Promise.all(

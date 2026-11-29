@@ -2,11 +2,9 @@
   import type { ClassValue } from 'svelte/elements';
   import { icon } from '@/shared/view/icon';
 
-  /** An icon button that copies the text it is given and shows a check for a moment. */
   interface Props {
     label: string;
     text: () => string;
-    /** The clipboard said no, which the host reports. */
     refused: (error: unknown) => void;
     class?: ClassValue;
   }

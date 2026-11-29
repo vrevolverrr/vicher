@@ -17,28 +17,19 @@ const NAME = 'vicher-highlight';
 const DRAW_TRIES = 6;
 const DRAW_MS = 50;
 const INTERRUPTS = ['wheel', 'keydown', 'pointerdown'] as const;
-// The last mark stays this long after the tour ends, so the student can finish reading the sentence.
 const LINGER_MS = 3000;
-/** Where the cursor points, in window coordinates; null while the text is not drawn. */
 type Target = () => Anchor | null;
 
-/**
- * The stage of a tour on the student's notes: opens the note in a tab if it is not open, marks the quote in either
- * view (one mark at a time), scrolls to it only if it is not already comfortably on screen, and has the cursor and comment card point at it.
- */
 export class NoteHighlights implements TourStage {
   private readonly overlay: TourOverlay;
-  /** The editors that hold a mark, so clearing touches only them. */
   private readonly marked = new Set<EditorView>();
   private watching: (() => void) | null = null;
   private fade = 0;
 
-  /** `controls.stop` runs when the student takes over by scrolling, clicking or typing in the note being pointed at, or by pressing Escape. */
   constructor(private readonly app: App, private readonly controls: { stop(): void; hold(held: boolean): void }) {
     this.overlay = new TourOverlay(document.body, (held) => controls.hold(held));
   }
 
-  /** Never rejects for a quote that is not there: that step is dropped and the tour moves on. */
   async show({ path, quote, comment, line }: TourStep, signal: AbortSignal): Promise<boolean> {
     window.clearTimeout(this.fade);
     this.unmark();
@@ -58,7 +49,6 @@ export class NoteHighlights implements TourStage {
     this.overlay.setTiming(ms);
   }
 
-  /** Hides the cursor and card; the mark goes a moment later. */
   rest(): void {
     this.watching?.();
     this.overlay.hide();
@@ -88,14 +78,12 @@ export class NoteHighlights implements TourStage {
     return false;
   }
 
-  /** The Markdown note a model's path names. A model may leave off the folder or the extension, so links' own lookup is the fallback. */
   private noteAt(path: string): TFile | null {
     const { vault, metadataCache } = this.app;
     const file = vault.getFileByPath(normalizePath(path)) ?? metadataCache.getFirstLinkpathDest(path, '');
     return file?.extension === 'md' ? file : null;
   }
 
-  /** The tab showing the note, brought forward without taking focus from the chat; a tab is opened when none shows it. */
   private async viewOf(file: TFile): Promise<MarkdownView | undefined> {
     const { workspace } = this.app;
     const open = leafOfFile(this.app, file);
@@ -134,7 +122,6 @@ export class NoteHighlights implements TourStage {
     };
   }
 
-  /** Where `quote` is drawn in the callout widget that stands for the source at `pos`, once the editor has drawn it. */
   private async calloutQuote(cm: EditorView, pos: number, quote: string): Promise<Range | undefined> {
     for (let tries = 0; tries <= DRAW_TRIES; tries++) {
       // A replaced range reports the box of the widget that stands for it.
@@ -157,10 +144,6 @@ export class NoteHighlights implements TourStage {
     };
   }
 
-  /**
-   * Reading view has no source offsets, so the quote is searched in the page as drawn. When the source shows the
-   * quote more than once, or the page does not hold it yet, the view scrolls to the source line first.
-   */
   private async markPreview(view: MarkdownView, quote: string, hit: ReturnType<typeof findQuote>, signal: AbortSignal): Promise<Target | null> {
     const root = view.previewMode.containerEl;
     let ranges = renderedQuote(root, quote);
@@ -185,7 +168,6 @@ export class NoteHighlights implements TourStage {
     }
   }
 
-  /** The tour yields to the student: any scroll, click or key in the pane it points into ends it. */
   private watch(view: MarkdownView): void {
     this.watching?.();
     const interrupt = (event: Event): void => {

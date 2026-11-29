@@ -1,4 +1,3 @@
-/** A file or folder the student can mention. `path` is vault-relative; `name` is its last segment and `dir` the rest, empty at the root. */
 interface SearchFile {
   path: string;
   name: string;
@@ -41,7 +40,6 @@ function compare(a: Scored, b: Scored): number {
   return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
 }
 
-/** The vault's files, held in memory and searched on each keystroke. */
 export class FileSearch {
   private readonly entries = new Map<string, Entry>();
 

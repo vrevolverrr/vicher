@@ -3,7 +3,6 @@ import { FileSystemAdapter, TFile, TFolder } from 'obsidian';
 
 import { type ChatFile, isImageMediaType, mediaTypeOfExtension } from '@/context/ChatAttachment';
 
-/** What a drop carries: images to store, and other files to name by path. */
 export interface Dropped {
   images: File[];
   attachments: ChatFile[];
@@ -12,8 +11,7 @@ export interface Dropped {
 /**
  * Reads what was dropped. Files from the OS come in `dataTransfer.files`; Electron no longer puts a path on them,
  * so `webUtils` gives it. Files dragged from Obsidian's file explorer come in no list: the explorer sets
- * `app.dragManager.draggable` (not in the typings) for the length of the drag. A vault image is read into a `File`
- * so it is stored and sent like any other image.
+ * `app.dragManager.draggable` (not in the typings) for the length of the drag.
  */
 export async function readDrop(app: App, dataTransfer: DataTransfer | null): Promise<Dropped> {
   const dropped: Dropped = { images: [], attachments: [] };
@@ -39,10 +37,8 @@ export async function readDrop(app: App, dataTransfer: DataTransfer | null): Pro
   return dropped;
 }
 
-/** Whether a drag over the composer carries something to attach, so the composer shows it will take the drop. */
 export function dragCarriesFiles(app: App, dataTransfer: DataTransfer | null): boolean {
   if (dataTransfer?.types.includes('Files')) return true;
-  // Other drags, such as a tab or a link, are Obsidian's to handle.
   const type = dragged(app)?.type;
   return type === 'file' || type === 'files';
 }
@@ -51,7 +47,6 @@ export function imageFiles(files: ArrayLike<File> | null | undefined): File[] {
   return Array.from(files ?? []).filter((file) => isImageMediaType(file.type));
 }
 
-/** What the file explorer is dragging, if anything; `dragManager` is not in Obsidian's typings. */
 function dragged(app: App): { type?: string; file?: unknown; files?: unknown[] } | null {
   return (app as unknown as { dragManager: { draggable?: { type?: string; file?: unknown; files?: unknown[] } | null } }).dragManager.draggable ?? null;
 }

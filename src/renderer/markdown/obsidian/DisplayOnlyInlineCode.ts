@@ -4,7 +4,6 @@ const PLACEHOLDER_PREFIX = 'vicher-inline-code-';
 
 interface PreparedDisplayOnlyInlineCode {
   markdown: string;
-  /** Rendered text of each code span, indexed by its placeholder number. */
   spans: string[];
 }
 
@@ -35,7 +34,6 @@ export function prepareDisplayOnlyInlineCode(markdown: string): PreparedDisplayO
   return { markdown: prepared, spans };
 }
 
-/** Puts each span's text back into its rendered `<code>` element, after post-processors ran. */
 export function restoreDisplayOnlyInlineCode(container: HTMLElement, spans: readonly string[]): void {
   if (spans.length === 0) return;
   for (const code of Array.from(container.querySelectorAll('code:not(pre > code)'))) {

@@ -99,13 +99,6 @@ export function replaceImageEmbedsWithHTML(
   app: App,
   sourcePath = ''
 ): string {
-  if (!app?.vault || !app?.metadataCache) {
-    return markdown;
-  }
-
-  // Reset lastIndex to avoid issues with global regex
-  IMAGE_EMBED_PATTERN.lastIndex = 0;
-
   return transformMarkdownSegments(markdown, {
     wikilink: (wikilink, { embedded }) => {
       if (!embedded) {

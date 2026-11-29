@@ -2,7 +2,6 @@
   const SNIPPET_WORDS = 8;
   const MISSED = 'The text was not found, so the note may have changed.';
 
-  /** The start of a quote, for a stop that has no comment of its own. */
   function snippet(quote: string): string {
     const words = quote.trim().split(/\s+/);
     return words.length > SNIPPET_WORDS ? `${words.slice(0, SNIPPET_WORDS).join(' ')}…` : words.join(' ');
@@ -25,9 +24,7 @@
    * done, and a click on any stop plays from there.
    */
   interface Props {
-    /** Every stop of the reply; `count` grows as the agent points at more. */
     steps: readonly TourStep[];
-    /** The number of stops in the reply; a lone stop is drawn without a number. */
     total: number;
     start: number;
     count: number;
@@ -71,7 +68,6 @@
 </div>
 
 <style>
-  /* The tour's stepper keeps the tour's purple, and its dots sit inside each row's padding. */
   .vicher-walkthrough {
     --vicher-accent: var(--color-purple, #8b5cf6);
     --vicher-step-accent: var(--vicher-accent);
@@ -117,7 +113,6 @@
     outline-offset: -2px;
   }
 
-  /* A play mark on hover says a click starts the tour here. */
   .vicher-walkthrough .vicher-walk-step::after {
     content: '';
     align-self: center;

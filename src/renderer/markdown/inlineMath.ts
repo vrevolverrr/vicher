@@ -1,9 +1,5 @@
 import { findMatchingDollarRun, isBackslashEscaped, readDollarRun } from './markdownSegments';
 
-/**
- * Inline `$...$` math in a plain message, found by the same rules that draw a reply's Markdown, so a price such as
- * `$5 and $10` stays text and the two never disagree.
- */
 export function inlineMathRanges(text: string): { start: number; end: number; source: string }[] {
   const ranges: { start: number; end: number; source: string }[] = [];
   for (let index = text.indexOf('$'); index >= 0 && index < text.length; index += 1) {

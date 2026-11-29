@@ -13,7 +13,6 @@ export function renderedQuote(root: HTMLElement, quote: string): Range[] {
     acceptNode: (node) => (node.parentElement?.closest(NOT_NOTE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   let text = '';
-  // Where each text node starts in `text`, ascending.
   const starts: Array<{ at: number; node: Text }> = [];
   let block: Element | null = null;
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {

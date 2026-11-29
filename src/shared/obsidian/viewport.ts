@@ -8,7 +8,6 @@ interface EditorHandle {
   posAtCoords(coords: { x: number; y: number }, precise: false): number;
 }
 
-/** Where the student is looking in the open document, or undefined when the view has no notion of it. */
 export function readViewport(view: FileView): Viewport | undefined {
   if (view instanceof MarkdownView) return view.getMode() === 'preview' ? previewViewport(view) : editorViewport(view);
   return view.getViewType() === 'pdf' ? pdfViewport(view) : undefined;

@@ -7,21 +7,13 @@ import { lineCount } from '@/shared/lineCount';
 
 export interface TurnInput {
   message: string;
-  /** How the agent reads a skill, to keep a message that names one where the agent reads it. */
   skillSyntax: SkillSyntax;
-  /** The document open in the editor, if any. Its text is not sent; the agent reads the file by its path. */
   note?: { path: string; viewport?: Viewport };
-  /** The files and pastes the student attached, named by absolute path; an image travels beside the text. */
   files?: TurnFile[];
-  /** The start of the files to carry, by absolute path. A file without text is named only. */
   fileTexts?: ReadonlyMap<string, FileText>;
   selection?: NoteQuote;
 }
 
-/**
- * Each turn points at the open document and where the student is looking, and carries the exact selection.
- * A message whose skill runs only at the start of the prompt goes first.
- */
 export function buildTurn({ message, skillSyntax, note, files, fileTexts, selection }: TurnInput): string {
   const context: string[] = [];
   if (note) context.push(noteElement(note));

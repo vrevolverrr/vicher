@@ -274,20 +274,6 @@ describe('replaceImageEmbedsWithHTML', () => {
   });
 
   describe('error handling', () => {
-    it('returns unchanged markdown when app is not initialized', () => {
-      // @ts-expect-error - testing invalid input
-      const result = replaceImageEmbedsWithHTML('![[image.png]]', null);
-
-      expect(result).toBe('![[image.png]]');
-    });
-
-    it('returns unchanged markdown when metadataCache is missing', () => {
-      const app = { vault: {} } as unknown as App;
-      const result = replaceImageEmbedsWithHTML('![[image.png]]', app);
-
-      expect(result).toBe('![[image.png]]');
-    });
-
     it('returns fallback when getResourcePath throws', () => {
       const mockFile = { path: 'test.png', basename: 'test' } as TFile;
       const app = {

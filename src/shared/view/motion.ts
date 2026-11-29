@@ -1,7 +1,6 @@
 import { cubicIn, quartOut } from 'svelte/easing';
 import type { EasingFunction } from 'svelte/transition';
 
-/** Whether to animate: `el` has the Web Animations API and the reader has not asked for less motion. */
 export function canAnimate(el: Element = HTMLElement.prototype): boolean {
   return typeof el.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -11,12 +10,10 @@ export function ease(name: 'out' | 'emphasized' | 'standard' | 'in', el: Element
   return getComputedStyle(el).getPropertyValue(`--vicher-ease-${name}`).trim() || 'ease';
 }
 
-/** A transition's duration, or none where `canAnimate` says no. */
 export function ms(duration: number): number {
   return canAnimate() ? duration : 0;
 }
 
-/** Fades a card and shrinks it, gap included, so the chat above grows smoothly instead of jumping. */
 export function collapse(node: HTMLElement) {
   const duration = ms(280);
   if (!duration) return { duration };
@@ -31,7 +28,6 @@ export function collapse(node: HTMLElement) {
   };
 }
 
-/** Fades in from a little below and a little smaller, or out the same way. */
 export function pop(_node: Element, { y, scale, duration, easing }: { y: number; scale: number; duration: number; easing: EasingFunction }) {
   return {
     duration: ms(duration),
@@ -40,13 +36,8 @@ export function pop(_node: Element, { y, scale, duration, easing }: { y: number;
   };
 }
 
-/** How a chip leaves: a dropped one shrinks away, a sent one rises toward the message it went with. */
 export type ChipExit = 'dropped' | 'sent';
 
-/**
- * Grows a chip from nothing or folds it back to nothing. Its box and the gap beside it shrink together, so the chips
- * next to it slide into place.
- */
 function squeeze(chip: HTMLElement, { duration, easing, y = 0, scale = 1 }: { duration: number; easing: EasingFunction; y?: number; scale?: number }) {
   const time = ms(duration);
   if (!time) return { duration: time };
@@ -62,11 +53,9 @@ function squeeze(chip: HTMLElement, { duration, easing, y = 0, scale = 1 }: { du
   };
 }
 
-/** `in:` transition of a chip; with `animate` false it appears at once. */
 export const arrive = (chip: HTMLElement, { animate = true }: { animate?: boolean } = {}) =>
   squeeze(chip, { duration: animate ? 200 : 0, easing: quartOut, scale: 0.9 });
 
-/** `out:` transition of a chip. The chip stops taking clicks and is hidden from assistive technology while it goes. */
 export function leave(chip: HTMLElement, { exit }: { exit: ChipExit }) {
   chip.classList.add('is-leaving');
   chip.setAttribute('aria-hidden', 'true');

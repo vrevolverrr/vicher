@@ -6,7 +6,6 @@ export const clearMarks = StateEffect.define<null>();
 
 const mark = Decoration.mark({ class: 'vicher-highlight' });
 
-/** The agent's marks in an editor. They move with the text as the student types, and go when their text is deleted. */
 export const highlightMarks = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, transaction) {

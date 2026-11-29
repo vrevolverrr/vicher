@@ -797,7 +797,6 @@ interface MarkdownTransforms {
   text?: (text: string) => string;
   /** `$…$` and `$$…$$` maths; defaults to `text`. */
   math?: (math: string) => string;
-  /** A link's `(destination "title")`, left unchanged by default. */
   destination?: (destination: string) => string;
   rawHtml?: (text: string) => string;
   wikilink?: (wikilink: string, metadata: MarkdownWikilink) => string;

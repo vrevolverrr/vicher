@@ -3,9 +3,7 @@ interface QuoteSpan {
   end: number;
 }
 
-/** Markdown emphasis, code ticks, math dollars, escapes and zero-width characters: a quote may leave them out or add them. */
 const IGNORED = /[*_`~$\\\u200B-\u200D\uFEFF]/;
-/** What starts a quoted, bulleted, numbered or heading line, with a callout's `[!type]`; a quote that spans lines leaves it out. */
 const LINE_MARKER = /(?:>\s*)+(?:\[![^\]\s]*\][+-]?\s*)?|[-+*]\s|#{1,6}\s|\d{1,3}[.)]\s/y;
 const SWAPPED: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '−': '-', '…': '...' };
 
@@ -15,10 +13,6 @@ interface Folded {
   at: number[];
 }
 
-/**
- * Reduces text to what a reader would call the same words: one space for any run of whitespace, no Markdown marks or
- * line prefixes, straight quotes and dashes. A quote and its note fold alike, so the quote may be written either way.
- */
 function fold(source: string, lower: boolean): Folded {
   let text = '';
   const at: number[] = [];
@@ -57,7 +51,6 @@ function fold(source: string, lower: boolean): Folded {
 interface QuoteOptions {
   /** The 1-indexed line the quote is expected near; of several matches the nearest wins. */
   line?: number;
-  /** Count a match only where it starts and ends at a word edge, so "cat" is not found inside "concatenate". */
   wholeWords?: boolean;
 }
 
@@ -80,10 +73,6 @@ export function quoteMatches(content: string, quote: string, wholeWords = false)
   return [];
 }
 
-/**
- * Finds `quote` in `content`, with how many places it occurs. Text selected in reading view lost its line breaks and
- * spacing, and a model's quote may drop Markdown marks, so both are compared folded.
- */
 export function findQuote(content: string, quote: string, { line, wholeWords }: QuoteOptions = {}): { span: QuoteSpan; count: number } | null {
   const spans = quoteMatches(content, quote, wholeWords);
   if (!spans.length) return null;
@@ -106,7 +95,6 @@ const CALLOUT_START = /^\s*>\s*\[!/;
 
 const isQuoted = (line: string | undefined): boolean => line?.trimStart().startsWith('>') ?? false;
 
-/** Whether `pos` lies in a callout: a run of `>` lines whose first line opens with `> [!type]`. */
 export function inCallout(content: string, pos: number): boolean {
   const lines = content.split('\n');
   let index = content.slice(0, pos).split('\n').length - 1;

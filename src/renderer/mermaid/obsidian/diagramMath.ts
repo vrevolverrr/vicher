@@ -12,8 +12,7 @@ const GLYPH_REF = /^#MJX[-\w]*$/;
 
 /**
  * Pele puts this markup into the diagram as written, and the formula comes from model output, whose TeX can ask
- * MathJax for links, styles and classes. Keeps drawing elements and plain attributes, drops the rest of the attributes,
- * and returns false for any other element, any `url(...)`, and any reference that leaves the formula's own glyphs.
+ * MathJax for links, styles and classes.
  */
 function reduceToDrawing(svg: SVGElement): boolean {
   for (const el of [svg, ...Array.from(svg.querySelectorAll('*'))]) {

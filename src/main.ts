@@ -54,7 +54,6 @@ export default class VicherPlugin extends Plugin {
     this.tour = new HighlightTour(this.stage);
     this.registerEditorExtension(highlightMarks);
     this.images = new VaultAttachments(this.app.vault.adapter, `${pluginDir}/attachments`);
-    // An image pasted into a chat that never got a message would stay forever, so clear those once the workspace is up.
     this.app.workspace.onLayoutReady(() => void this.chats.chatIds().then((ids) => this.images.sweep(new Set(ids))).catch(() => undefined));
 
     this.registerView(VIEW_TYPE_CHAT, (leaf) => new ChatView(leaf, this, this.chats));
@@ -102,7 +101,6 @@ export default class VicherPlugin extends Plugin {
     releaseAgents();
   }
 
-  /** Waits for the workspace so the CLI processes do not slow Obsidian's startup. */
   private discoverModels(agents: Record<AgentId, AgentAdapter>): Record<AgentId, Promise<ModelOption[]>> {
     const ready = new Promise<void>((resolve) => this.app.workspace.onLayoutReady(resolve));
     const models = (id: AgentId): Promise<ModelOption[]> => ready
@@ -122,7 +120,6 @@ export default class VicherPlugin extends Plugin {
     }, events);
   }
 
-  /** Opens a fresh chat for a scripted demo in the existing Vicher pane. */
   private async openFreshChat(): Promise<ChatView | null> {
     await this.openChat({ fresh: true });
     const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT)[0]?.view;
@@ -132,7 +129,7 @@ export default class VicherPlugin extends Plugin {
   async openChat(options: { chatId?: string; fresh?: boolean } = {}): Promise<void> {
     const { workspace } = this.app;
     const leaves = workspace.getLeavesOfType(VIEW_TYPE_CHAT);
-    // Two tabs on one chat would share one conversation in the agent. A tab not yet loaded still reports its chat in its state.
+    // A tab not yet loaded still reports its chat in its state.
     const open = options.chatId ? leaves.find((leaf) => {
       const state = leaf.getViewState().state;
       return (leaf.view instanceof ChatView && leaf.view.hasChat(options.chatId!))
@@ -160,7 +157,6 @@ export default class VicherPlugin extends Plugin {
     }).open();
   }
 
-  /** Stops and closes the chat before deleting its file and images. The CLI's own history stays. */
   private async deleteChat(chatId: string): Promise<void> {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT)) {
       await leaf.loadIfDeferred();

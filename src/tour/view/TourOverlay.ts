@@ -5,10 +5,6 @@ import TourCard from '@/tour/view/TourCard.svelte';
 const GLIDE_MS = 450;
 const SVG = 'http://www.w3.org/2000/svg';
 
-/**
- * A cursor and a comment card drawn over the page, following an anchor the caller reports each frame, so the pair stays
- * on its text while the page scrolls. It hides while the point is outside the pane and while nothing is pointed at.
- */
 export class TourOverlay {
   private readonly layer: HTMLElement;
   private readonly cursor: HTMLElement;
@@ -20,7 +16,6 @@ export class TourOverlay {
   private frame = 0;
   private glide = 0;
 
-  /** `hold` runs when the pointer or focus enters the card (true) and leaves it (false): the step stays while it is there. */
   constructor(parent: HTMLElement, hold: (held: boolean) => void) {
     this.layer = parent.createDiv({ cls: 'vicher-tour' });
     this.cursor = this.layer.createDiv({ cls: 'vicher-tour-cursor' });
@@ -38,14 +33,12 @@ export class TourOverlay {
     this.cardEl = this.card.element();
   }
 
-  /** Points at the anchor `target` reports inside `pane`; the cursor glides there from where it was. */
   show(target: () => Anchor | null, pane: HTMLElement, comment?: string): void {
     this.target = target;
     this.pane = pane;
     this.card.setComment(comment);
     this.layer.addClass('is-active');
     this.card.restartIn();
-    // The card's size changes only with its text, so the frame loop need not read it.
     this.size = { width: this.cardEl.offsetWidth, height: this.cardEl.offsetHeight };
     this.layer.addClass('is-gliding');
     window.clearTimeout(this.glide);
