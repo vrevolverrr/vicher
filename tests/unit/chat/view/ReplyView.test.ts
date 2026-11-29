@@ -12,13 +12,7 @@ import type { TourEvent } from '@/tour/HighlightTour';
 import type { WalkthroughHost } from '@/tour/view/WalkthroughHost';
 
 vi.mock('obsidian', () => ({ setIcon: vi.fn() }));
-// A figure's fence here holds the payload a program would return, as JSON; `!` starts one that fails.
-vi.mock('@/renderer/figure/view/FigureSandbox', () => ({
-  figureSandbox: {
-    warm: vi.fn(),
-    run: vi.fn((source: string) => Promise.resolve(source.startsWith('!') ? { ok: false, error: source.slice(1), repairable: true } : { ok: true, payload: JSON.parse(source) as unknown })),
-  },
-}));
+vi.mock('@/renderer/figure/view/FigureSandbox', () => import('../../../fakeFigureSandbox'));
 
 const figure = (root: unknown, caption = ''): string => JSON.stringify({ params: {}, frames: [{ caption, root }] });
 const node = (label: string): unknown => ({ type: 'Node', props: { id: 'n', label }, children: [] });

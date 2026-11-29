@@ -26,6 +26,7 @@ import { splitReply } from '../../src/chat/splitReply';
 import { validateFigure } from '../../src/renderer/figure/validateFigure';
 import { buildFigureWorker } from '../../scripts/buildFigureWorker.js';
 import { runFigureWorker } from '../runFigureWorker';
+import { asEndUserEnvironment } from '../asEndUserEnvironment';
 
 const SYSTEM_PROMPT = 'You are a live tutor. Reply with JSON Lines only: one {"type":"say","text":"..."} object per line, no prose, no code fences.';
 const adapters = createAgents(() => ({}));
@@ -61,10 +62,7 @@ function solidPng(size: number, [r, g, b]: [number, number, number]): Buffer {
 }
 
 before(() => {
-  // Obsidian is never launched from a Claude Code session; drop that session's markers.
-  for (const key of Object.keys(process.env)) {
-    if (/^CLAUDE(CODE$|_CODE_ENTRYPOINT$|_CODE_SESSION|_CODE_CHILD|_CODE_MESSAGING|_CODE_BRIDGE|_PID$)/.test(key)) delete process.env[key];
-  }
+  asEndUserEnvironment();
   cwd = mkdtempSync(path.join(tmpdir(), 'vicher-live-'));
   writeFileSync(path.join(cwd, 'notes.md'), 'The pin count tracks active users of a page.\n');
   writeFileSync(path.join(cwd, 'optics.md'), '# Optics\n\nSunlight meets air. **Rayleigh scattering** sends short wavelengths in every direction, and blue light is scattered far more than red.\n\n- Sunsets look red because the light crosses more air.\n- Clouds look white because their drops scatter every color alike.\n');
