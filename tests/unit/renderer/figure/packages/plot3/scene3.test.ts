@@ -201,6 +201,27 @@ describe('scene3', () => {
     }
   });
 
+  it.each([0, 30, 120, 210, 300])('stands a long z title upright beside its edge at azimuth %i, and keeps a short one level', (azimuth) => {
+    const view = { azimuth, elevation: 25 };
+    const short = scene3(model([], { zLabel: 'u(t)' }), view, SIZE, COLOURS).titles;
+    expect(short.map((title) => title.vertical)).toEqual([undefined]);
+    const scene = scene3(model([], { zLabel: 'height in metres' }), view, SIZE, COLOURS);
+    const [title] = scene.titles;
+    const z = scene.axes.find((axis) => axis.axis === 'z')!;
+    expect(title.vertical).toBe(true);
+    expect(title.box.h).toBeCloseTo(textWidth('height in metres', 13));
+    expect(title.box.h).toBeGreaterThan(title.box.w);
+    expect(title.box.y + title.box.h / 2).toBeCloseTo((z.from[1] + z.to[1]) / 2);
+    expect(title.box.x + title.box.w).toBeLessThan(Math.min(...scene.ticks.filter((tick) => tick.text && tick.box.x < z.from[0]).map((tick) => tick.box.x)));
+  });
+
+  it('cuts an upright z title to the frame height', () => {
+    const [title] = scene3(model([], { zLabel: 'a very long description of the vertical quantity being plotted here' }), { azimuth: 30, elevation: 25 }, { width: 320, height: 240 }, COLOURS).titles;
+    expect(title.text.endsWith('…')).toBe(true);
+    expect(title.box.y).toBeGreaterThanOrEqual(0);
+    expect(title.box.y + title.box.h).toBeLessThanOrEqual(240);
+  });
+
   it('sizes text by what it shows, so a title with maths is not sized by its TeX source', () => {
     expect(textWidth('height', 10)).toBeCloseTo(6 * 5.8);
     expect(textWidth(String.raw`$L(\theta) = e^{-\|\theta\|^2}$`, 10)).toBeCloseTo(13 * 5.8);
