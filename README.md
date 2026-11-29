@@ -67,13 +67,13 @@ export default function ({ angle }) {
         <Angle at={A} from={B} to={C} label={'$' + angle + '^\\circ$'} />
         <RightAngle at={B} from={A} to={C} />
         <Vector from={P} to={tip([0, -1], W)} label="$mg$" />
-        <Vector from={P} to={tip([-Math.sin(t), Math.cos(t)], N)} label="$N$" tag="good" />
-        <Vector from={P} to={tip([-Math.cos(t), -Math.sin(t)], F)} label="$mg\sin\theta$" tag="active" />
+        <Vector from={P} to={tip([-Math.sin(t), Math.cos(t)], N)} label="$N$" group="normal force" />
+        <Vector from={P} to={tip([-Math.cos(t), -Math.sin(t)], F)} label="$mg\sin\theta$" state="active" />
         <Dimension from={A} to={B} label={(L * Math.cos(t)).toFixed(2) + ' m'} />
       </Diagram>
       <Column gap="sm">
         <Node id="n" label={N.toFixed(1) + ' N'} sub="normal force" />
-        <Node id="f" label={F.toFixed(1) + ' N'} sub="force down the slope" tag="active" />
+        <Node id="f" label={F.toFixed(1) + ' N'} sub="force down the slope" state="active" />
       </Column>
     </Row>
   );
