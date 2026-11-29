@@ -2,20 +2,17 @@
   import { cubicInOut } from 'svelte/easing';
   import { ms } from '@/shared/view/motion';
 
-  /** Rows drawn at first and per scroll to the bottom, so a long history costs a screenful of DOM, not all of it. */
   const PAGE = 50;
   const NEAR_BOTTOM_PX = 200;
   const INSTRUCTIONS = [['↑↓', 'to navigate'], ['↵', 'to open'], ['esc', 'to dismiss']];
 
   interface ChatPickerListHost {
-    /** Closes the picker and opens the chat. */
     open(chatId: string): void;
     /** Whether the chat was deleted; the host reports a failure itself. */
     remove(chatId: string): Promise<boolean>;
     close(): void;
   }
 
-  /** Folds a row, or a day heading, to nothing. */
   function fold(node: HTMLElement, { animate }: { animate: boolean }) {
     const duration = animate ? ms(200) : 0;
     if (!duration) return { duration };
@@ -38,7 +35,6 @@
   import { type ChatMatch, formatWhen, groupByDay, searchChats } from '@/chat/view/chatList';
   import { icon } from '@/shared/view/icon';
 
-  /** Every saved chat, grouped by day, with search over titles and conversations and a delete on each row. */
   const { chats: initial, host }: { chats: ChatSummary[]; host: ChatPickerListHost } = $props();
 
   let chats = $state(untrack(() => initial));
@@ -56,7 +52,6 @@
 
   type Item = { key: string; heading: string } | { key: string; chat: ChatMatch; index: number };
 
-  /** Every match in display order with the day heading it sits under; a search is one run with none. */
   const entries = $derived.by(() => {
     const matches = searchChats(chats, query.trim());
     const groups = query.trim() ? [{ label: '', items: matches }] : groupByDay(matches, Date.now());

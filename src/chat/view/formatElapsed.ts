@@ -1,4 +1,3 @@
-/** "45s", "2m 5s", "1h 2m". */
 export function formatElapsed(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;

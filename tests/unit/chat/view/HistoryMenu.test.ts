@@ -12,7 +12,7 @@ function chat(id: string, title: string): ChatSummary {
 }
 
 /** Svelte adds pointer listeners a microtask after it mounts. */
-async function setup(chats: ChatSummary[], current?: string, tabs?: HistoryMenuHost['tabs']) {
+async function setup(chats: ChatSummary[], current?: string, tabs: HistoryMenuHost['tabs'] = () => []) {
   const host: HistoryMenuHost = {
     chats: vi.fn(async () => chats),
     current: () => current,
@@ -49,7 +49,7 @@ describe('HistoryMenu', () => {
     expect(document.activeElement).toBe(rows()[1]);
   });
   it('pins numbered open chats in tab order, including unsaved chats, without recent duplicates', async () => {
-    const tabs: NonNullable<HistoryMenuHost['tabs']> = () => [
+    const tabs: HistoryMenuHost['tabs'] = () => [
       { ...chat('b', 'Second'), running: true, unread: false, failed: false },
       { ...chat('draft', ''), running: false, unread: false, failed: false },
     ];

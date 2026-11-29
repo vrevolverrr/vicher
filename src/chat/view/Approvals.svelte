@@ -6,10 +6,6 @@
   import InlineDiff from '@/chat/view/InlineDiff.svelte';
   import QuestionCard from '@/chat/view/QuestionCard.svelte';
 
-  /**
-   * Each chat owns its pending approvals and questions, including while its presentation is hidden. The card above the
-   * chat tabs shows the first: a file change as an inline diff, a question as a form, any other request as its fields.
-   */
   interface Props {
     /** The queue grew or shrank. */
     changed: () => void;

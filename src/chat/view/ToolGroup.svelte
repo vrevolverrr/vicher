@@ -18,7 +18,6 @@
 
   const NAMED_KINDS = 3;
 
-  /** "1 Bash, 2 Reads, and 3 other": the most-used kinds by name, the rest as one count. */
   function countByName(names: string[]): string {
     const counts = new SvelteMap<string, number>();
     for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -48,7 +47,6 @@
     finished?: boolean;
     /** Eases in once, not again when its tab is shown. */
     entering?: boolean;
-    /** When the group began, for its time and its working phrase. */
     startedAt: number;
   }
 
@@ -63,7 +61,6 @@
   const empty = $derived(rows.length === 0);
   const running = $derived(rows.filter((row) => row.status === 'running'));
   const active = $derived(!finished && (empty || running.length > 0 || holding));
-  /** Whole seconds the group has been active, held once it settles. */
   const seconds = $derived(Math.floor(((settledAt ?? now) - startedAt) / 1000));
   const elapsed = $derived(seconds < 1 || (empty && !active) ? '' : formatElapsed(seconds));
 
@@ -104,7 +101,6 @@
     <span class="vicher-tools-time">{elapsed}</span>
     <span class="vicher-tools-chevron" {@attach icon('chevron-right')}></span>
   </button>
-  <!-- The list's wrapper animates its height between none and all of it. -->
   <div class="vicher-tools-drawer">
     <div class="vicher-tools-list" inert={!open}>
       {#each rows as row (row.id)}
@@ -124,7 +120,6 @@
     margin-top: var(--size-4-2);
   }
 
-  /* The header is a full line tall, so the reply's gap after it reads wider than the gap between text blocks. */
   .vicher-tools + :global(.vicher-reply-text) {
     margin-top: calc(var(--size-4-1) * -1);
   }
@@ -133,7 +128,6 @@
     animation: vicher-tools-enter 260ms var(--vicher-ease-emphasized) backwards;
   }
 
-  /* The working line that opens with a send follows the bubble rather than arriving with it. */
   :global(.vicher-turn.is-waiting) .vicher-tools.is-entering {
     animation-delay: 120ms;
   }
@@ -151,7 +145,6 @@
     }
   }
 
-  /* As tall as a line of reply text, so a line that replaces another lands in the same spot. */
   .vicher-tools .vicher-tools-header {
     display: flex;
     align-items: center;

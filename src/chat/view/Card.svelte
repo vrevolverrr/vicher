@@ -4,11 +4,6 @@
   import { quintOut } from 'svelte/easing';
   import { collapse, pop } from '@/shared/view/motion';
 
-  /**
-   * A card above the chat tabs, such as the task card or the approval card. It rises in when `open` turns true, and
-   * fades and shrinks with its gap when it turns false, keeping what it showed until it is gone. The caller's class
-   * places it in the pane's grid and sets its bottom gap.
-   */
   interface Props extends HTMLAttributes<HTMLDivElement> {
     open: boolean;
     children: Snippet;

@@ -15,7 +15,6 @@ export interface MarkdownTarget {
   finishRenderMath(): Promise<void>;
 }
 
-/** Grows the card from its drawing height to the diagram's while the drawing card fades out. */
 function reveal(frame: HTMLElement): void {
   if (!frame.hasClass('is-drawing')) return;
   const from = frame.offsetHeight;
@@ -32,7 +31,6 @@ function reveal(frame: HTMLElement): void {
   void card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'forwards' }).finished.then(() => card.remove());
 }
 
-/** The card a figure shows while its fence streams; `reveal` fades it out. */
 function addDrawingCard(frame: HTMLElement, label: string): void {
   const card = frame.createDiv({ cls: 'vicher-diagram-card' });
   card.createDiv({ cls: 'vicher-diagram-rings' });
@@ -85,7 +83,6 @@ function lastBlockStart(text: string, from: number): number {
   return start;
 }
 
-/** The figures of one reply, across its text blocks, numbered in order from 0. */
 export class ReplyFigures {
   /** One for each figure that has started to run, resolved once it has drawn or failed. */
   readonly outcomes: Promise<unknown>[] = [];
@@ -104,10 +101,6 @@ type Part =
   /** `view` is absent for a figure past the reply's limit, which shows as code. */
   | { kind: 'figure'; el: HTMLElement; view?: FigureView; drawn: boolean; ordinal: number };
 
-/**
- * A stretch of reply text: prose through the chat Markdown renderer, each figure fence through a `FigureView`.
- * A Mermaid or figure fence shows a drawing card until it closes, then draws once in the same card.
- */
 export class TextBlock {
   private readonly parts: Part[] = [];
   private source = '';
@@ -174,7 +167,6 @@ export class TextBlock {
       }
       if (part.kind === 'figure' && segment.kind === 'figure') {
         figures += 1;
-        // A half-written program cannot run, so the figure waits for its closing fence and draws once.
         if (!part.drawn && (segment.closed || this.complete)) {
           part.drawn = true;
           if (part.view) this.figures.outcomes.push(this.drawFigure(part, part.view, segment.text));
@@ -218,7 +210,6 @@ export class TextBlock {
     void shown.finally(() => reveal(part.el));
   }
 
-  /** Renders the diagram under the drawing card, which fades once the render settles, so its source never shows. */
   private drawDiagram(part: Extract<Part, { kind: 'mermaid' }>, source: string, closed: boolean): void {
     if (part.drawn || !closed) return;
     part.drawn = true;
@@ -238,7 +229,6 @@ export class TextBlock {
     addDrawingCard(el, 'Drawing visual');
     if (ordinal >= LIMITS.figuresPerReply) return { kind: 'figure', el, drawn: false, ordinal };
     figureSandbox.warm();
-    // A label in a figure is not a diagram, so its fences never draw as Mermaid.
     const host: FigureHost = {
       renderMarkdown: (target, markdown) => this.markdown.render(target, markdown, { diagrams: false }),
       renderMath: (tex, display) => this.markdown.renderMath(tex, display),

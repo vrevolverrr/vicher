@@ -7,7 +7,6 @@
 </script>
 
 <script lang="ts">
-  /** A ring in the composer bar showing how much of the model's context window the conversation fills; hidden until a turn reports it. */
   let usage = $state<{ used: number; limit: number }>();
 
   const share = $derived(usage ? Math.min(usage.used / usage.limit, 1) : 0);

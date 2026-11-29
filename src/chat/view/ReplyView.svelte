@@ -23,18 +23,11 @@
   import Walkthrough from '@/tour/view/Walkthrough.svelte';
   import type { WalkthroughHost } from '@/tour/view/WalkthroughHost';
 
-  /**
-   * One assistant reply, in the order the agent produced it: text, then a group for each run of tool calls,
-   * then more text. Text after a tool call starts a new block, so a preamble never runs into the answer. A stop the
-   * agent pointed at joins the run of stops in front of it, or starts one.
-   * While the agent works without writing, an empty group at the end stands in as a working line.
-   */
   interface Props {
     markdown: MarkdownTarget;
     walkthrough: WalkthroughHost;
     /** Sends a message a figure wrote for the student, such as a quiz answer; false when the chat cannot take one now. */
     ask?: (message: string) => boolean;
-    /** Reports a copy the clipboard refused. */
     copyRefused: (error: unknown) => void;
     /** True for a reply being written, false for a saved one drawn again. */
     live?: boolean;
@@ -46,12 +39,10 @@
 
   type ToolsBlock = { id: number; kind: 'tools'; startedAt: number; rows: ToolPart[]; holding: boolean; finished: boolean; entering: boolean };
   type TextBlockEntry = { id: number; kind: 'text'; first: number; view?: TextBlock };
-  /** A run of stops: `count` of the reply's `steps`, from `start`. */
   type WalkBlock = { id: number; kind: 'walk'; start: number; count: number };
   type Block = ToolsBlock | TextBlockEntry | WalkBlock;
 
   const blocks = $state<Block[]>([]);
-  /** Every stop of the reply, across its runs. */
   const steps: TourStep[] = [];
   /** `steps.length`, kept in state so a lone stop's walkthrough redraws numbered when a second arrives. */
   let total = $state(0);
@@ -134,7 +125,6 @@
     let group = blocks.find((block): block is ToolsBlock => block.kind === 'tools' && block.rows.some((row) => row.id === event.id));
     if (!group) {
       const [previous, last] = blocks.slice(-2);
-      // A call right after a run of calls joins that run, so the working line between them goes.
       if (isWorkingLine(last) && previous?.kind === 'tools') discard(last);
       const block = blocks.at(-1);
       group = block?.kind === 'tools' ? block : follow();
@@ -185,7 +175,6 @@
     return new Map((await Promise.all(views.map((view) => view.repair(fixes)))).flatMap((drawn) => [...drawn]));
   }
 
-  /** The reply is over: held failures show their error cards, and the footer appears. */
   export function settle(): void {
     endWorkingLine();
     for (const block of blocks) if (block.kind === 'tools') block.finished = true;
@@ -207,7 +196,6 @@
     return () => view.destroy();
   };
 
-  /** Pressing the lit thumb takes it back. */
   function rate(name: Rating, button: HTMLElement): void {
     rating = rating === name ? undefined : name;
     if (canAnimate(button)) {
@@ -250,7 +238,6 @@
 {/if}
 
 <style>
-  /* An agent turn followed by another under the same message reads as one reply: only the last keeps the footer. */
   :global(.vicher-reply.is-continued) > .vicher-reply-footer {
     display: none;
   }

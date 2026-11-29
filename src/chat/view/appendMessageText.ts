@@ -9,7 +9,6 @@ interface MessageTokens {
   mentions: ReadonlyMap<string, string>;
   /** The `@name` being typed, drawn like a skill name. */
   typing?: { start: number; end: number };
-  /** Draws a `$...$` span as maths. Without it, dollar signs stay text, as in the box being typed in. */
   math?: (source: string) => Node;
 }
 
@@ -22,7 +21,6 @@ interface Span {
   source?: string;
 }
 
-/** Appends the text to `parent`, with each skill name, picked file, and name being typed in its own span, and each `$...$` drawn as maths when `math` is given. */
 export function appendMessageText(parent: HTMLElement, text: string, { skill, mentions, typing, math }: MessageTokens): void {
   const spans: Span[] = [
     ...skillTokens(text, skill).map((range) => ({ ...range, cls: 'vicher-skill-token' })),
@@ -32,7 +30,6 @@ export function appendMessageText(parent: HTMLElement, text: string, { skill, me
   ].sort((a, b) => a.start - b.start);
   let at = 0;
   for (const { start, end, cls, title, source } of spans) {
-    // Where two overlap, the first drawn stands.
     if (start < at) continue;
     parent.appendText(text.slice(at, start));
     if (math && source !== undefined) parent.appendChild(math(source));

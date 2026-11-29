@@ -3,29 +3,19 @@
   import type { ToolApprovalRequest } from '@/agents/types';
   import { icon as draw } from '@/shared/view/icon';
 
-  /**
-   * What the agent asks the student: a header, a body, and two answers. A caller that asks something other than a tool
-   * request passes its own `body`; a tool request's fields and its full input draw under it. Everything is plain text:
-   * tool arguments are untrusted and can contain code or markup.
-   */
   interface Props {
     icon: string;
     heading: string;
     /** The heading's id, which names the card. */
     id: string;
-    /** A line above the heading, such as which question this is. */
     label?: string;
-    /** The agent's reason for asking. */
     reason?: string;
     body?: Snippet;
-    /** The tool request whose fields and input draw after `body`. */
     request?: ToolApprovalRequest;
     decline: string;
     accept: string;
-    /** Accept is offered only once there is something to accept. */
     canAccept?: boolean;
     onDecline: () => void;
-    /** Also runs on Enter in a field of the body. */
     onAccept: () => void;
   }
 

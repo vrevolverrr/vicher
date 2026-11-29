@@ -6,11 +6,10 @@
     /** The saved chats, newest first. */
     chats(): Promise<ChatSummary[]>;
     /** Open chats in the same order as the numbered buttons, including unsaved ones. */
-    tabs?(): readonly ChatTab[];
+    tabs(): readonly ChatTab[];
     /** The id of the chat in this tab. */
     current(): string | undefined;
     open(chatId: string): void;
-    /** Opens the searchable list of every chat. */
     showAll(): void;
   }
 </script>
@@ -22,11 +21,7 @@
   import { messageOf } from '@/shared/messageOf';
   import { icon } from '@/shared/view/icon';
 
-  /**
-   * The header button and its menu of open and recent chats. The menu opens when the pointer enters the button (or on a
-   * click, for the keyboard) and closes shortly after the pointer leaves both, on Escape, or on a press outside. It opens
-   * in the top layer: the workspace leaf's `contain: strict` would clip it.
-   */
+  /** It opens in the top layer: the workspace leaf's `contain: strict` would clip it. */
   const { host }: { host: HistoryMenuHost } = $props();
 
   const RECENT = 10;
@@ -40,7 +35,6 @@
   let listing = $state<{ chats: ChatSummary[]; error: string; tabs: readonly ChatTab[]; current: string | undefined }>();
   const recent = $derived(listing?.chats.filter((chat) => !listing!.tabs.some((tab) => tab.id === chat.id)).slice(0, RECENT) ?? []);
   let closing: number | undefined;
-  /** Bumps on each read, so a slow read cannot replace a newer one. */
   let generation = 0;
   let focusFirst = false;
 
@@ -72,10 +66,9 @@
       error = `Could not load recent chats: ${messageOf(cause)}`;
     }
     if (at !== generation) return;
-    listing = { chats, error, tabs: host.tabs?.() ?? [], current: host.current() };
+    listing = { chats, error, tabs: host.tabs(), current: host.current() };
   }
 
-  // Runs once the rows a read brought are drawn.
   $effect(() => {
     if (listing && focusFirst) focusItem();
   });
@@ -113,7 +106,7 @@
     const rect = anchor.getBoundingClientRect();
     el.style.top = `${rect.bottom + GAP}px`;
     el.style.right = `${anchor.ownerDocument.documentElement.clientWidth - rect.right}px`;
-    // jsdom has no popover API and hides an element it cannot open.
+    // jsdom has no popover API, so showPopover would throw.
     if ('showPopover' in el) {
       el.popover = 'manual';
       el.showPopover();

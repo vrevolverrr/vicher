@@ -3,7 +3,6 @@
   import { icon } from '@/shared/view/icon';
   import { pop } from '@/shared/view/motion';
 
-  /** The composer's round button: Send, or Stop while a turn runs and there is nothing to send. */
   interface Props {
     onSend: () => void;
     onStop: () => void;

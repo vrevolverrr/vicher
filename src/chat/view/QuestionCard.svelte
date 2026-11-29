@@ -3,7 +3,6 @@
   import type { AgentQuestion, QuestionAnswers } from '@/agents/types';
   import ApprovalCard from '@/chat/view/ApprovalCard.svelte';
 
-  /** The agent's questions, one at a time so each gets the whole card; Next leads to Submit on the last. */
   interface Props {
     questions: readonly AgentQuestion[];
     id: string;
@@ -35,7 +34,6 @@
     else index += 1;
   }
 
-  /** A question that follows another takes the focus, so the keyboard carries on where it was. */
   const focusFollowing = (el: HTMLElement): void => {
     if (index > 0) el.querySelector('input')?.focus();
   };

@@ -8,16 +8,8 @@
   import { formatElapsed } from '@/chat/view/formatElapsed';
   import { icon, setIcon } from '@/shared/view/icon';
 
-  /**
-   * The agent's background tasks, as a card above the chat tabs. Every state uses the same one-line rows: a mark, the
-   * task's name, its time right after the name, and a pill for a task that was stopped. Collapsed, the card
-   * shows the first task still running above the results waiting to be read; opening it only reveals the other rows
-   * below. A result goes on its own after a few seconds; a task that ends without one shows a check for a moment before
-   * its row goes.
-   */
   interface Props {
     agent: () => AgentId;
-    /** Rejects when the task could not be stopped, and its row then offers stop again. */
     stop: (id: string) => Promise<void>;
   }
 
@@ -27,33 +19,23 @@
   const DONE_MS = 600;
   /** How long a result stays, counted only while the pointer is off the card. */
   const RESULT_MS = 4000;
-  /** How long "Could not stop" shows before stop is offered again. */
   const STOP_ERROR_MS = 3000;
 
   interface Line {
     /** Its row's identity, which outlives a task id that runs again. */
     key: number;
     description: string;
-    /** When the task first showed, for its elapsed time. */
     since: number;
-    /** Seconds it ran, fixed when it ended; unknown for a result whose task never showed. */
     took?: number;
-    /** Stop was pressed; the task has not left yet. */
     stopping: boolean;
-    /** The last stop failed, shown for a moment. */
     stopFailed: boolean;
     /** How long a result has left before it goes. */
     left: number;
-    /** A result's countdown while the pointer is off the card, and when it started. */
     countdown?: { timer: number; from: number };
     /** The task left. */
     done: boolean;
     /** The mark's icon once the task ended; the agent's logo until then. */
     icon?: string;
-    /**
-     * How the task ended. What it reported is not shown: the agent relays it in the chat, and a long report would
-     * break the card.
-     */
     result?: Pick<NoticeEvent, 'status'>;
     /** Opens at once, under the row it replaces, which fades over it. */
     instant: boolean;
@@ -78,7 +60,6 @@
   const others = $derived(rows.filter((line) => !shown.has(line)));
   const open = $derived(expanded && others.length > 0);
 
-  // With nothing left to reveal, the card collapses, and the next task that comes does not find it open.
   $effect.pre(() => {
     if (!others.length) expanded = false;
   });
@@ -130,7 +111,6 @@
     return line;
   }
 
-  /** The task left: a check for a moment, then its row goes, and the card with the last one. */
   function finish(id: string, line: Line): void {
     line.took = seconds(line);
     line.done = true;
@@ -157,7 +137,6 @@
 
   function leave(id: string): void {
     lines.delete(id);
-    // The last row goes with the card in one fade, not folding first and leaving an empty card to fade after.
     if (!lines.size) close();
   }
 
@@ -185,7 +164,6 @@
     line.countdown = { timer: later(line.left, () => dismiss(line)), from: Date.now() };
   }
 
-  /** The pointer is on the card: results wait for it to leave, keeping the time they had left. */
   function hover(on: boolean): void {
     hovered = on;
     for (const line of lines.values()) {
@@ -233,14 +211,11 @@
     for (const timer of timers) window.clearTimeout(timer);
   });
 
-  /** How the task ended; a check draws itself in once. */
   const mark = (name: string) => (el: HTMLElement) => {
     setIcon(el, name);
-    // Each stroke's length is 1, so the CSS can draw any of them with one dash.
     if (name === 'circle-check') for (const shape of el.querySelectorAll('svg > *')) shape.setAttribute('pathLength', '1');
   };
 
-  /** A row's slot opens, or closes after its row has faded; a row hidden by the fold comes and goes at once. */
   function slot(node: HTMLElement, line: Line, { direction }: { direction: 'in' | 'out' | 'both' }) {
     if (node.classList.contains('is-folded') || (direction === 'out' && line.exit === 'instant')) return { duration: 0 };
     if (direction === 'out' && line.exit === 'replaced') {
@@ -251,10 +226,6 @@
     return { delay: direction === 'out' ? ms(140) : 0, duration: ms(220), easing: cubicOut, css: (t: number) => `grid-template-rows: ${t}fr` };
   }
 
-  /**
-   * Coming in, a row fades and drops into place as its slot opens, so the slot's edge does not wipe its text in; a
-   * result rises from below, so the rows above shift up. Going, it shrinks and fades in place before its slot closes.
-   */
   function content(node: HTMLElement, line: Line, { direction }: { direction: 'in' | 'out' | 'both' }) {
     const row = node.parentElement!;
     if (row.classList.contains('is-folded') || (direction === 'out' && line.exit !== 'leave')) return { duration: 0 };
@@ -266,12 +237,10 @@
   }
 
   function clickCard(event: MouseEvent): void {
-    // The collapsed card opens from anywhere on it, not only its chevron.
     if (!open && others.length && !(event.target as HTMLElement).closest('button')) expanded = true;
   }
 </script>
 
-<!-- The chevron is the keyboard control; a click anywhere else on the collapsed card is a shortcut. -->
 <Card
   open={visible}
   class={['vicher-task-row', { 'is-expanded': open, 'is-more': others.length > 0 }]}
@@ -378,15 +347,12 @@
   .vicher-task-list {
     position: relative;
     padding: var(--vicher-task-pad) 0;
-    /* Eight rows show; the rest scroll. */
     max-height: calc(8 * var(--vicher-task-line) + 2 * var(--vicher-task-pad));
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb-bg) transparent;
   }
 
-  /* A row folds by its slot's height, so collapsing, opening, adding and leaving all move the same way. Its curve is
-     shorter than the card's: over a row's 32px the card's long landing creeps a pixel a frame. */
   .vicher-task {
     display: grid;
     grid-template-rows: 1fr;
@@ -397,8 +363,6 @@
     grid-template-rows: 0fr;
   }
 
-  /* Unfolding, the row fades and drops into place once its slot is mostly open, so the slot's edge does not wipe its
-     text in. */
   .vicher-task-inner {
     position: relative;
     display: flex;
@@ -419,12 +383,10 @@
       transform 220ms var(--vicher-ease-emphasized);
   }
 
-  /* The running slot changes task in place: the next row opens at once under the one going, which fades over it. */
   .vicher-task.is-instant {
     transition: none;
   }
 
-  /* Crossfading, the incoming text starts at once and does not drop in, so the slot never reads as empty. */
   .vicher-task.is-instant .vicher-task-inner {
     transform: none;
     transition: opacity 160ms ease-out;
@@ -489,7 +451,6 @@
     gap: var(--size-4-2);
     height: var(--vicher-task-line);
     min-width: 0;
-    /* The name never runs under the controls or the stop button. */
     padding-right: calc(var(--vicher-task-controls) + 20px);
   }
 
@@ -538,7 +499,6 @@
     font-size: var(--font-ui-smaller);
   }
 
-  /* The stop button takes the row's end just inside the controls' column, and shows on the row under the pointer. */
   .vicher-task :is(.vicher-task-stop, .vicher-task-dismiss).clickable-icon {
     position: absolute;
     top: calc((var(--vicher-task-line) - 24px) / 2);
@@ -549,7 +509,6 @@
     background: transparent;
     color: var(--text-muted);
     opacity: 0;
-    /* All three listed: a transition list replaces Obsidian's own for clickable icons. */
     transition:
       opacity 180ms ease-out,
       color 150ms ease,
@@ -570,12 +529,10 @@
     display: none;
   }
 
-  /* A row's buttons take the chevron's column, except on the top row while the card's controls sit there. */
   :global(.vicher-task-row.is-more) .vicher-task.is-top .vicher-task-stop.clickable-icon {
     right: calc(var(--size-4-2) + var(--vicher-task-controls));
   }
 
-  /* Open, the controls are only the chevron, so the button sits right beside it. */
   :global(.vicher-task-row.is-expanded) .vicher-task.is-top .vicher-task-stop.clickable-icon {
     right: calc(var(--size-4-2) + 28px);
   }

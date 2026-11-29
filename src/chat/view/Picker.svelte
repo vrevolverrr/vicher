@@ -4,7 +4,6 @@
   import Menu from '@/chat/view/Menu.svelte';
   import { icon } from '@/shared/view/icon';
 
-  /** A button in the composer bar and its menu, which opens above it inside `container`. */
   interface Props extends HTMLButtonAttributes {
     open: boolean;
     toggle: () => void;

@@ -5,10 +5,6 @@
   import { icon } from '@/shared/view/icon';
   import { arrive, leave, type ChipExit, ms } from '@/shared/view/motion';
 
-  /**
-   * The chips above the input that show what the next turn carries. A chip lives as long as its subject: new state
-   * updates it in place, so only a chip that arrives or leaves animates.
-   */
   interface Props {
     host: {
       toggleNote(): void;
@@ -34,7 +30,6 @@
     return tray;
   }
 
-  /** A chip leaves by dropping out, or by rising toward the message it went with. */
   export function set(state: OpenDocumentState, leaves: ChipExit = 'dropped', animated = true): void {
     if (state.note && !shown.note) noteRun++;
     if (state.selection && !shown.selection) selectionRun++;

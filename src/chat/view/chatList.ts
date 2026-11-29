@@ -76,7 +76,6 @@ function startOfDay(time: number): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-/** The time for today's chats, else the date. */
 export function formatWhen(time: number, now: number): string {
   const date = new Date(time);
   return (date.toDateString() === new Date(now).toDateString() ? TIME : DATE).format(date);

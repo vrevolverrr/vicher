@@ -1,5 +1,4 @@
 <script module lang="ts">
-  /** One run of a word diff: text both versions share, or text only the old or the new one has. */
   export interface ApprovalDiffPart {
     readonly kind: 'same' | 'removed' | 'added';
     readonly text: string;
@@ -64,7 +63,6 @@
   import type { ToolApprovalRequest } from '@/agents/types';
   import { icon } from '@/shared/view/icon';
 
-  /** A tool request that changes files: each file's edits inline, removals struck through and additions underlined. */
   interface Props {
     request: ToolApprovalRequest;
   }

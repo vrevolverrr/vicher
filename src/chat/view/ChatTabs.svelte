@@ -6,7 +6,6 @@
   const WIDTH = 28;
   const GAP = 4;
 
-  /** Grows a tab and its gap from nothing, or folds them back, so the tabs beside it slide into place. */
   function squeeze(_node: Element, { duration }: { duration: number }) {
     return {
       duration: ms(duration),
@@ -21,10 +20,6 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { type ChatTab, chatTabStatus } from '@/chat/view/chatList';
 
-  /**
-   * Numbered navigation over the open chats; the history menu lists the same tabs by name. Tabs that do not fit the
-   * bar hide, except the selected one, which takes the last visible place.
-   */
   interface Props {
     host: {
       create(): void;
@@ -58,7 +53,6 @@
     animate = selected !== undefined;
     tabs = next;
     selected = id;
-    // The caller is imperative and reads the bar right after.
     flushSync();
     if (lostFocus && id) root.ownerDocument.getElementById(tabId(id))?.focus();
   }
@@ -85,7 +79,6 @@
     host.select(next.id);
   }
 
-  /** The title is fixed so it can overflow the bar; it stays inside the pane's header. */
   function placeTitle(button: HTMLElement): void {
     const title = button.querySelector<HTMLElement>('.vicher-chat-tab-title')!;
     const header = root.parentElement!.getBoundingClientRect();

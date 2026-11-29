@@ -21,11 +21,6 @@
   import Picker from '@/chat/view/Picker.svelte';
   import { icon } from '@/shared/view/icon';
 
-  /**
-   * The model, effort and permission buttons under the input, each with its menu. The model menu has a section per
-   * agent, and picking a model of the other agent switches the chat to it. The effort menu offers Auto and the levels
-   * the current model takes. Picking closes the menu, as do Escape and a press outside.
-   */
   interface Props {
     host: PickerHost;
     container: HTMLElement;
@@ -47,7 +42,6 @@
   const read = () => ({ agent: host.agent, choice: host.choice(host.agent), policy: host.permissionPolicy });
   let shown = $state(untrack(read));
 
-  /** Redraws the labels from the host. */
   export function update(): void {
     shown = read();
   }
@@ -63,7 +57,6 @@
     container,
   });
 
-  /** The chosen model of the current agent, found by name when that version is no longer listed, else the default. */
   const current = (models: ModelOption[]): ModelOption | undefined =>
     models.find((model) => model.id === shown.choice.model)
     ?? models.find((model) => model.name === shown.choice.name)

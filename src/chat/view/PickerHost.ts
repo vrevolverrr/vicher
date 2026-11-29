@@ -1,7 +1,6 @@
 import type { AgentId, ModelOption, PermissionPolicy } from '@/agents/types';
 import type { ModelChoice } from '@/chat/ChatDefaults';
 
-/** What the model, effort and permission pickers read from and write to the chat. */
 export interface PickerHost {
   readonly agent: AgentId;
   models(agent: AgentId): Promise<ModelOption[]>;

@@ -4,12 +4,7 @@
   import type { HTMLAttributes } from 'svelte/elements';
   import { pop } from '@/shared/view/motion';
 
-  /**
-   * A floating menu that pops in when `open` turns true and out when it turns false. Opened from a button (`anchor`),
-   * it is named by the button and calls `close` on Escape, which returns focus to the button, or on a press outside
-   * both. The caller's class places it; items with the `vicher-menu-item` class get the shared row look and the arrow
-   * keys. It stays where it is rendered: Svelte hands clicks only to elements inside the mounted tree.
-   */
+  /** Stays where it is rendered: Svelte hands clicks only to elements inside the mounted tree. */
   interface Props extends HTMLAttributes<HTMLDivElement> {
     open: boolean;
     anchor?: HTMLElement;

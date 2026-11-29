@@ -1,7 +1,6 @@
 <script module lang="ts">
   import type { SkillOption } from '@/agents/types';
 
-  /** Names that start with the query first, then those that only contain it or match in the description. */
   export function filterSkills(skills: SkillOption[], query: string): SkillOption[] {
     const needle = query.toLowerCase();
     const rank = (skill: SkillOption): number => {
