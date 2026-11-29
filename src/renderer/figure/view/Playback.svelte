@@ -59,6 +59,12 @@
     }, interval);
   }
 
+  function playOnSpace(event: KeyboardEvent): void {
+    if (event.key !== ' ') return;
+    event.preventDefault();
+    toggle();
+  }
+
   onDestroy(() => {
     if (timer !== null) window.clearInterval(timer);
   });
@@ -74,7 +80,6 @@
   <button class="vicher-player-button is-next" type="button" title="Next" aria-label="Next" disabled={current >= max} onclick={() => { stop(); move(current + 1); }}>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" /></svg>
   </button>
-  <!-- A button already takes Space; on the scrubber it would otherwise do nothing. -->
   <input
     type="range"
     min="0"
@@ -84,11 +89,7 @@
     disabled={max === 0}
     style:--vicher-progress="{max ? (current / max) * 100 : 0}%"
     oninput={(event) => { stop(); move(Number(event.currentTarget.value)); }}
-    onkeydown={(event) => {
-      if (event.key !== ' ') return;
-      event.preventDefault();
-      toggle();
-    }}
+    onkeydown={playOnSpace}
     value={current}
   />
   <output class="vicher-player-count" style:min-width="{2 * total.length + 3}ch">{formatFigure(current + offset)} / {total}</output>

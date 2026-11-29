@@ -12,11 +12,11 @@
 
   let root: HTMLElement;
   let current = $state(-1);
-  let solo = $state(false);
+  let captionOnly = $state(false);
   let live = $state('');
 
   export function single(on: boolean): void {
-    solo = on;
+    captionOnly = on;
   }
 
   export function show(index: number): void {
@@ -26,14 +26,13 @@
   }
 </script>
 
-<div class={['vicher-steps', { 'is-single': solo }]} bind:this={root}>
+<div class={['vicher-steps', { 'is-single': captionOnly }]} bind:this={root}>
   <!-- Divs, not an <ol>: Obsidian's list rules indent and space a list in rendered Markdown. -->
   <div class="vicher-steps-list" role="list">
     {#each steps as step, index (index)}
       {@const heading = step.heading}
       <div class={['vicher-step', { 'is-done': index < current, 'is-current': index === current }]} role="listitem" aria-current={index === current ? 'step' : undefined}>
-        <!-- A caption is not a control: Tab skips it. -->
-        <button class="vicher-step-button" type="button" tabindex={solo ? -1 : 0} onclick={() => pick(index)}>
+        <button class="vicher-step-button" type="button" tabindex={captionOnly ? -1 : 0} onclick={() => pick(index)}>
           <span class="vicher-step-dot">{index + 1}</span>
           <div class="vicher-step-text">{#if heading}<div class="vicher-step-heading" {@attach (el) => write(el, heading)}></div>{/if}<div class="vicher-step-caption" {@attach (el) => write(el, step.caption)}></div></div>
         </button>

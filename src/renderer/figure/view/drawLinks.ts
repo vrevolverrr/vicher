@@ -35,8 +35,7 @@ export function drawLinks(step: HTMLElement, links: readonly Link[], markdown: M
     const r = el.getBoundingClientRect();
     return { el, l: r.left - frame.left, t: r.top - frame.top, r: r.right - frame.left, b: r.bottom - frame.top };
   };
-  // Each Table, Tex or Seq's pointers so far: one that would cover another moves down past it.
-  const taken = new Map<Element, { top: number; x: number; half: number }[]>();
+  const pointersByOwner = new Map<Element, { top: number; x: number; half: number }[]>();
   for (const link of links) {
     if (link.type === 'Arrow') {
       const a = box(link.from);
@@ -65,16 +64,17 @@ export function drawLinks(step: HTMLElement, links: readonly Link[], markdown: M
     const column = tex?.querySelector<HTMLElement>(':scope > .vicher-figure-tex-lane');
     const seq = target.el.closest('.vicher-figure-seq');
     const owner = table ?? tex ?? seq ?? target.el;
-    const placed = taken.get(owner) ?? [];
-    taken.set(owner, placed);
+    const placed = pointersByOwner.get(owner) ?? [];
+    pointersByOwner.set(owner, placed);
     const pointer = column
       ? column.appendChild(pointerLabel(link.name, '←', markdown))
       : layer.appendChild(table ? pointerLabel(link.name, '→', markdown, true) : pointerLabel(link.name, '↑', markdown));
-    // Pointers beside a Table or Tex share one column. One under a cell stays right of the step's edge, which cannot scroll to it.
-    const half = table || tex ? 0 : pointer.getBoundingClientRect().width / 2;
-    const x = table || tex ? 0 : Math.max((target.l + target.r) / 2, half);
+    const inColumn = table || tex;
+    const half = inColumn ? 0 : pointer.getBoundingClientRect().width / 2;
+    // One under a cell stays right of the step's edge, which cannot scroll to it.
+    const x = inColumn ? 0 : Math.max((target.l + target.r) / 2, half);
     const hit = (y: number) => placed.find((p) => Math.abs(p.top - y) < POINTER_STEP && Math.abs(p.x - x) <= p.half + half);
-    let top = table || tex ? (target.t + target.b) / 2 : target.b + 2;
+    let top = inColumn ? (target.t + target.b) / 2 : target.b + 2;
     for (let other = hit(top); other; other = hit(top)) top = other.top + POINTER_STEP;
     placed.push({ top, x, half });
     if (table) {

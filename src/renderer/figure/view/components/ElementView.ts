@@ -2,8 +2,9 @@ import type { FigureNode } from '@/renderer/figure/FigureData';
 import type { ColorOf } from '@/renderer/figure/marks';
 import type { Markdown, Marks } from '@/renderer/figure/view/dom';
 
-/** The pointers one Seq, Table or Tex holds in its busiest step, the longest name's length, and every step's names. */
-export type Lane = { count: number; name: number; names: string[] };
+export type Kept<T> = { get(): T | undefined; set(value: T): void };
+
+export type Lane = { maxPointers: number; longestNameChars: number; names: string[] };
 
 export interface DrawContext<P = unknown> {
   readonly width: number;
@@ -19,7 +20,7 @@ export interface DrawContext<P = unknown> {
   child(className: string, parent: HTMLElement): HTMLElement;
   blocks(nodes: readonly FigureNode[], parent: HTMLElement): void;
   /** State that survives step changes and param reruns, kept per instance. */
-  keep<T>(name: string): { get(): T | undefined; set(value: T): void };
+  keep<T>(name: string): Kept<T>;
   /** This instance's drawings in the other steps repaint: now if shown, else when shown. */
   stale(): void;
   /** Sends a message as the student's; false when the chat cannot take one now. */

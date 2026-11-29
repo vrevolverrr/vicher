@@ -1,24 +1,33 @@
 <script lang="ts" module>
-  const SENT_LIMIT = 200;
+  import type { FigureNode } from '@/renderer/figure/FigureData';
 
-  /** Text as the student reads it, for a message sent in their name: no markup, comment or hidden character the Markdown view would not show. */
-  function plain(text: string): string {
-    return text
-      .replace(/<!--[\s\S]*?(?:-->|$)|<\?[\s\S]*?(?:\?>|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![A-Za-z][^>]*>|<\/?[a-zA-Z][^<>]*>/g, '')
-      .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, SENT_LIMIT);
+  type QuizNode = Extract<FigureNode, { type: 'Quiz' }>;
+
+  const SENT_LIMIT = 200;
+  const COMMENT = /<!--[\s\S]*?(?:-->|$)/;
+  const PROCESSING_INSTRUCTION = /<\?[\s\S]*?(?:\?>|$)/;
+  const CDATA = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/;
+  const DECLARATION = /<![A-Za-z][^>]*>/;
+  const TAG = /<\/?[a-zA-Z][^<>]*>/;
+  const MARKUP = new RegExp([COMMENT, PROCESSING_INSTRUCTION, CDATA, DECLARATION, TAG].map((part) => part.source).join('|'), 'g');
+  const INVISIBLE = /[\p{Cc}\p{Cf}]/gu;
+
+  function visibleText(text: string): string {
+    return text.replace(MARKUP, '').replace(INVISIBLE, ' ').replace(/\s+/g, ' ').trim().slice(0, SENT_LIMIT);
+  }
+
+  function answerKey(quiz: QuizNode): string {
+    return JSON.stringify([quiz.id, quiz.question, quiz.options, quiz.correct]);
   }
 </script>
 
 <script lang="ts">
-  import type { FigureNode } from '@/renderer/figure/FigureData';
+  import { untrack } from 'svelte';
   import type { Markdown } from '@/renderer/figure/view/dom';
 
   /** `answers` holds what was sent, by id or question, so a redraw shows the Quiz still answered. */
   interface Props {
-    quiz: Extract<FigureNode, { type: 'Quiz' }>;
+    quiz: QuizNode;
     markdown: Markdown;
     answers: Map<string, number>;
     send?: (message: string) => boolean;
@@ -27,19 +36,16 @@
   const { quiz, markdown, answers, send }: Props = $props();
 
   const right = $derived(quiz.options.indexOf(quiz.correct));
-  // A param can change the question or its answer under the same id; a saved answer belongs only to the same quiz.
-  const key = $derived(JSON.stringify([quiz.id, quiz.question, quiz.options, quiz.correct]));
-  /* svelte-ignore state_referenced_locally */
-  let chosen = $state<number | null>(answers.get(key) ?? null);
-  /* svelte-ignore state_referenced_locally */
-  let locked = $state(chosen !== null);
+  const key = $derived(answerKey(quiz));
+  let chosen = $state<number | null>(untrack(() => answers.get(key) ?? null));
+  let locked = $state(untrack(() => chosen !== null));
   let note = $state('');
   const feedback = $derived(locked && chosen === right ? quiz.explanation : undefined);
 
   function submit(): void {
     if (chosen === null || locked) return;
     const verdict = chosen === right ? ' (correct)' : ' (not correct)';
-    const message = `My answer: ${plain(quiz.options[chosen])}${verdict}. Question: ${plain(quiz.question)}`;
+    const message = `My answer: ${visibleText(quiz.options[chosen])}${verdict}. Question: ${visibleText(quiz.question)}`;
     if (send && !send(message)) {
       note = 'Wait for the reply to finish, then submit.';
       return;
@@ -182,7 +188,7 @@
     opacity: 1;
   }
 
-  /* Once marked, a tick or a cross replaces the round mark, and the border grows by 1px that the padding gives back. */
+  /* The border grows by 1px, which the padding gives back. */
   .vicher-quiz .vicher-quiz-option.is-correct,
   .vicher-quiz .vicher-quiz-option.is-wrong {
     padding: calc(var(--size-4-2) - 1px) calc(var(--size-4-3) - 1px);

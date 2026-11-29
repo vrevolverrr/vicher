@@ -1,19 +1,19 @@
 import { COLORS } from '@/renderer/figure/marks';
 import { computedColour, div, markInk, parseColour, svg } from '@/renderer/figure/view/dom';
 import { clampElevation, type Plot3Model, type View } from '@/renderer/figure/packages/plot3/Plot3Model';
+import type { Kept } from '@/renderer/figure/view/components/ElementView';
 import { isPlain } from '@/renderer/figure/figureText';
 import { type Box, type LabelBox, placeLabels } from '@/renderer/figure/placeLabels';
 import { type Colours, type Overlay, type Scene3, scene3, textWidth, type Xy } from '@/renderer/figure/packages/plot3/scene3';
 
 const FALLBACK_WIDTH = 480;
 const RAMP = 5;
-/** Degrees per pixel of drag, and per arrow key. */
-const DRAG = 0.5;
-const KEY_STEP = 5;
-/** How far outside the view a figure keeps its canvas bitmap, so it is drawn before it scrolls in. */
-const KEEP_PX = 300;
+const DEGREES_PER_DRAG_PX = 0.5;
+const DEGREES_PER_KEY = 5;
+const CANVAS_KEEP_MARGIN_PX = 300;
 /** Point and layer labels are 12 px text (`.vicher-plot-label`), slightly wider when bold. */
 const LABEL_PX = 13;
+const LABEL_LINE_PX = 14;
 
 /** Starts outside the figure: its own wrapper scrolls sideways, so its `overflow-y` computes as scrolling too, yet it always holds the chart. */
 function scroller(el: HTMLElement): HTMLElement | null {
@@ -29,8 +29,7 @@ export class Plot3Chart {
   private readonly drawing = svg('svg', { class: 'vicher-plot-svg vicher-plot3-svg', 'aria-hidden': 'true' });
   private readonly rich = div('vicher-plot-rich');
   private readonly typeset = new Map<string, HTMLElement>();
-  /** The typeset labels this frame uses; the others leave the drawing at its end. */
-  private readonly shown = new Set<HTMLElement>();
+  private readonly placedThisFrame = new Set<HTMLElement>();
   private names = '';
   private model?: Plot3Model;
   private colours?: Colours & { edge: string; box: string; halo: string; paper: string };
@@ -44,8 +43,7 @@ export class Plot3Chart {
   writeLabel: (el: HTMLElement, text: string) => void = (el, text) => {
     el.textContent = text;
   };
-  /** `angle` is where the angle is kept, so the owner can share it between the charts of one Plot across steps and reruns. */
-  constructor(readonly el: HTMLElement, private readonly angle: { get(): View | undefined; set(view: View): void }) {
+  constructor(readonly el: HTMLElement, private readonly angle: Kept<View>) {
     el.classList.add('vicher-plot', 'vicher-plot3');
     this.frame.tabIndex = 0;
     this.frame.setAttribute('role', 'img');
@@ -60,7 +58,7 @@ export class Plot3Chart {
     this.frame.addEventListener('pointermove', (event) => {
       if (!this.drag) return;
       const { x, y, view } = this.drag;
-      this.turn({ azimuth: view.azimuth + (event.clientX - x) * DRAG, elevation: view.elevation + (event.clientY - y) * DRAG });
+      this.turn({ azimuth: view.azimuth + (event.clientX - x) * DEGREES_PER_DRAG_PX, elevation: view.elevation + (event.clientY - y) * DEGREES_PER_DRAG_PX });
     });
     const end = (event: PointerEvent): void => {
       if (this.frame.hasPointerCapture?.(event.pointerId)) this.frame.releasePointerCapture(event.pointerId);
@@ -72,7 +70,7 @@ export class Plot3Chart {
     this.frame.addEventListener('pointercancel', end);
     this.frame.addEventListener('keydown', (event) => {
       // As a drag that way: up tilts the top of the box away.
-      const step = { ArrowLeft: [-KEY_STEP, 0], ArrowRight: [KEY_STEP, 0], ArrowUp: [0, -KEY_STEP], ArrowDown: [0, KEY_STEP] }[event.key];
+      const step = { ArrowLeft: [-DEGREES_PER_KEY, 0], ArrowRight: [DEGREES_PER_KEY, 0], ArrowUp: [0, -DEGREES_PER_KEY], ArrowDown: [0, DEGREES_PER_KEY] }[event.key];
       if (!step || !this.model) return;
       event.preventDefault();
       const view = this.view();
@@ -92,7 +90,7 @@ export class Plot3Chart {
     if (model.zLabel && !isPlain(model.zLabel)) this.typesetLabel(model.zLabel, 'is-title is-vertical');
     for (const layer of model.children) {
       const text = layer.type === 'Label' ? layer.text : layer.type !== 'Fn' ? layer.label : undefined;
-      if (text && !isPlain(text)) this.label(text, layer.type === 'Label' ? '' : 'is-strong');
+      if (text && !isPlain(text)) this.typesetLabel(text, layer.type === 'Label' ? '' : 'is-strong');
     }
     this.watch();
     this.repaint();
@@ -134,7 +132,7 @@ export class Plot3Chart {
       if (near === this.near) return;
       this.near = near;
       this.repaint();
-    }, { root: scroller(this.el), rootMargin: `${KEEP_PX}px 0px` });
+    }, { root: scroller(this.el), rootMargin: `${CANVAS_KEEP_MARGIN_PX}px 0px` });
     this.observer.observe(this.el);
   }
 
@@ -170,11 +168,11 @@ export class Plot3Chart {
       return;
     }
     const colours = (this.colours ??= this.readColours());
-    this.shown.clear();
+    this.placedThisFrame.clear();
     const scene = scene3(model, this.view(), { width, height }, colours, (text, px) => this.size(text, 'is-title', px).width, isPlain);
     this.paintCanvas(scene, width, height, colours);
     this.paintSvg(scene, width, height);
-    for (const el of this.typeset.values()) if (!this.shown.has(el)) el.remove();
+    for (const el of this.typeset.values()) if (!this.placedThisFrame.has(el)) el.remove();
     // Not on every frame of a drag, which a screen reader would announce; once the drag ends.
     if (!this.drag) this.describe();
   }
@@ -198,7 +196,6 @@ export class Plot3Chart {
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    // The box's back edges go under the faces, so the surface hides them where it passes in front.
     context.strokeStyle = colours.box;
     context.lineWidth = 1;
     context.beginPath();
@@ -237,7 +234,6 @@ export class Plot3Chart {
       const ink = this.ink(overlay);
       context.globalAlpha = overlay.state === 'dim' ? 0.4 : 1;
       if (overlay.kind === 'dot') {
-        // Dots of one colour in a row are one path, so a cloud of thousands draws in two calls.
         context.beginPath();
         let j = i;
         for (; j < overlays.length; j += 1) {
@@ -311,7 +307,7 @@ export class Plot3Chart {
       keep(title.box);
       if (title.vertical && isPlain(title.text)) svg('text', { x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', transform: `translate(${title.at[0]} ${title.at[1]}) rotate(-90)`, class: 'vicher-plot-tick vicher-plot-title' }, root, title.text);
       else if (isPlain(title.text)) svg('text', { x: title.at[0], y: title.at[1], 'text-anchor': title.anchor, class: 'vicher-plot-tick vicher-plot-title' }, root, title.text);
-      else this.place(this.label(title.text, title.vertical ? 'is-title is-vertical' : 'is-title'), title.box.x + title.box.w / 2, title.box.y + title.box.h / 2);
+      else this.place(this.placedLabel(title.text, title.vertical ? 'is-title is-vertical' : 'is-title'), title.box.x + title.box.w / 2, title.box.y + title.box.h / 2);
     }
 
     const pending: (LabelBox & { text: string; strong: boolean })[] = [];
@@ -327,27 +323,23 @@ export class Plot3Chart {
     placeLabels(pending, { x0: 0, y0: 0, x1: width, y1: height }, avoid, fixed).forEach((at, i) => {
       const { text, strong, height: tall } = pending[i];
       if (isPlain(text)) svg('text', { x: at.x, y: at.y + tall - 3, class: `vicher-plot-label${strong ? ' is-strong' : ''}` }, root, text);
-      else this.place(this.label(text, strong ? 'is-strong' : ''), at.x, at.y);
+      else this.place(this.placedLabel(text, strong ? 'is-strong' : ''), at.x, at.y);
     });
   }
 
-  /** A label's box: plain text estimated, Markdown or maths measured once rendered (estimated until then); display maths can be twice a line's height. */
   private size(text: string, modifier: string, px: number): { width: number; height: number } {
-    const estimate = { width: textWidth(text, px), height: 14 };
+    const estimate = { width: textWidth(text, px), height: LABEL_LINE_PX };
     if (isPlain(text)) return estimate;
-    // Measured unturned and not marked as used: the frame shows only the labels it places.
     const box = this.typesetLabel(text, modifier).getBoundingClientRect();
-    return box.width ? { width: box.width, height: Math.max(14, box.height) } : estimate;
+    return box.width ? { width: box.width, height: Math.max(LABEL_LINE_PX, box.height) } : estimate;
   }
 
-  /** A label with Markdown or maths that this frame places. */
-  private label(text: string, modifier: string): HTMLElement {
+  private placedLabel(text: string, modifier: string): HTMLElement {
     const el = this.typesetLabel(text, modifier);
-    this.shown.add(el);
+    this.placedThisFrame.add(el);
     return el;
   }
 
-  /** A label with Markdown or maths, typeset once per text and reused by every frame, in the drawing so it can be measured. */
   private typesetLabel(text: string, modifier: string): HTMLElement {
     const key = `${modifier}\n${text}`;
     let el = this.typeset.get(key);

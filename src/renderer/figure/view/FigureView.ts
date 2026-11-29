@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { BLOCK_CONTAINERS, isLink, NODE_DEFINITIONS } from '@/renderer/figure/components/registry';
-import { computedColour, div, markData, type Marks, parseColour } from '@/renderer/figure/view/dom';
+import { computedColour, div, type Markdown, markData, type Marks, parseColour } from '@/renderer/figure/view/dom';
 import type { DrawContext, Drawn, ElementView, Lane } from '@/renderer/figure/view/components/ElementView';
 import { type DrawnType, VIEWS } from '@/renderer/figure/view/components/registry';
 import { drawLinks, type Link } from '@/renderer/figure/view/drawLinks';
@@ -27,16 +27,18 @@ export interface FigureHost {
 
 export type FigureOutcome = { drawn: true } | { drawn: false; error: string; repairable: boolean };
 
-const STEP_MS = 2000;
+const PLAY_STEP_MS = 2000;
 
-const SETTLE_MS = 150;
+const RESIZE_SETTLE_MS = 150;
 
-const MAX_LISTED = 6;
+const MAX_LISTED_STEPS = 6;
 
 const FALLBACK_WIDTH = 480;
-const RENDERED_LIMIT = 500;
-/** Plain text and `$…$` maths only, which MathJax draws at once with no Markdown render to wait for; else undefined. */
-function mathParts(markdown: string): (string | { tex: string; display: boolean })[] | undefined {
+const RENDER_CACHE_LIMIT = 500;
+const BACKGROUND_DISTANCE = Number.MAX_SAFE_INTEGER;
+const HIDDEN_DISTANCE = Infinity;
+
+function instantMathParts(markdown: string): (string | { tex: string; display: boolean })[] | undefined {
   const parts: (string | { tex: string; display: boolean })[] = [];
   let plain = true;
   mapMath(markdown, (math) => {
@@ -50,16 +52,22 @@ function mathParts(markdown: string): (string | { tex: string; display: boolean 
   }, TYPESET_MATH);
   return plain ? parts : undefined;
 }
-const RANGE_SAMPLES = 12;
+const RANGE_SAMPLES_PER_PARAM = 12;
 function rangeOf(param: Param): unknown[] {
   if (param.kind === 'choice') return [...param.options];
   if (param.kind === 'text') return [];
   const steps = Math.floor((param.max - param.min) / param.step);
-  const count = Math.min(steps + 1, RANGE_SAMPLES);
+  const count = Math.min(steps + 1, RANGE_SAMPLES_PER_PARAM);
   return Array.from({ length: count }, (_, i) => param.min + Math.round((i * steps) / Math.max(1, count - 1)) * param.step);
 }
 /** The px size of a Graph's text, as `styles.css` sets it. */
 const GRAPH_FONT = 13;
+const MIN_GRAPH_FONT = 9;
+
+type ElementKey = string & { readonly brand: 'ElementKey' };
+
+const elementKey = (node: FigureNode, ordinal: number): ElementKey => `${node.type}:${('id' in node && node.id) || `#${ordinal}`}` as ElementKey;
+const keyType = (key: ElementKey): string => key.slice(0, key.indexOf(':'));
 
 interface StepView {
   el: HTMLElement;
@@ -68,16 +76,32 @@ interface StepView {
   dirty: boolean;
 }
 
-/** One element drawn in one step; `key` names the element across steps. */
-type Instance = { key: string; view: StepView; drawn?: Drawn };
+type Instance = { view: StepView; drawn?: Drawn };
 
 interface Drawing {
-  markdown: (el: HTMLElement, text: string | number) => void;
+  markdown: Markdown;
   tex: (el: HTMLElement, tex: string) => void;
-  prepared: Map<string, unknown>;
-  lanes: Map<string, Lane>;
+  prepared: Map<ElementKey, unknown>;
+  lanes: Map<ElementKey, Lane>;
   colorOf: ColorOf;
-  instances: Map<string, Instance[]>;
+  instances: Map<ElementKey, Instance[]>;
+}
+
+interface Renders {
+  pending: Promise<unknown>[];
+  instantMath: boolean;
+}
+
+interface Built {
+  figure: FigureData;
+  body: HTMLElement;
+  steps: StepView[];
+  markdown: Markdown;
+  renders: Renders;
+  narrate?: (index: number) => void;
+  placeSide?: () => void;
+  playback?: ReturnType<typeof Playback>;
+  unmountSide(): void;
 }
 
 const live = new Set<FigureView>();
@@ -97,16 +121,32 @@ function watchTheme(view: FigureView): void {
   themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
-/** Every element of a step's tree in drawing order, with its key across steps: its type and id, else its place among the step's elements of its type. Layers are not visited. */
-function walk(root: FigureNode, visit: (node: FigureNode, key: string) => void): void {
+function unwatchTheme(view: FigureView): void {
+  live.delete(view);
+  if (live.size) return;
+  themeObserver?.disconnect();
+  themeObserver = undefined;
+}
+
+const blockChildren = (node: FigureNode): readonly FigureNode[] => (BLOCK_CONTAINERS.has(node.type) ? (node as { children: readonly FigureNode[] }).children : []);
+
+function walk(root: FigureNode, visit: (node: FigureNode, key: ElementKey) => void): void {
   const counts = new Map<string, number>();
   const step = (node: FigureNode): void => {
     const ordinal = counts.get(node.type) ?? 0;
     counts.set(node.type, ordinal + 1);
-    visit(node, `${node.type}:${('id' in node && node.id) || `#${ordinal}`}`);
-    if (BLOCK_CONTAINERS.has(node.type)) for (const child of (node as { children: readonly FigureNode[] }).children) step(child);
+    visit(node, elementKey(node, ordinal));
+    for (const child of blockChildren(node)) step(child);
   };
   step(root);
+}
+
+/** Sets `is-under` where `under` holds, measured without the class: its full-width basis would keep `el` wrapped once the pane widens again. */
+function toggleUnder(el: HTMLElement, under: () => boolean): boolean {
+  el.classList.remove('is-under');
+  const wrapped = under();
+  el.classList.toggle('is-under', wrapped);
+  return wrapped;
 }
 
 const viewOf = (type: string): ElementView<FigureNode> | undefined => (Object.hasOwn(VIEWS, type) ? VIEWS[type as DrawnType] : undefined);
@@ -117,32 +157,21 @@ export class FigureView {
   private readonly observer?: ResizeObserver;
   private readonly values = new Map<string, unknown>();
   private source = '';
-  private figure?: FigureData;
+  private shown?: Built;
   private current = 0;
   private generation = 0;
-  private steps: StepView[] = [];
-  private playback?: ReturnType<typeof Playback>;
-  /** Unmounts the shown drawing's step list and player. */
-  private release?: () => void;
-  private narrate?: (index: number) => void;
-  private placeSide?: () => void;
   private settle?: number;
   private params?: HTMLElement;
   private paramControls?: ReturnType<typeof ParamControls>;
   private paramError?: HTMLElement;
-  private body?: HTMLElement;
   private rerunning = false;
   private again = false;
   private width = 0;
   private readonly colours = new Map<string, Rgb>();
-  /** What each Markdown string rendered to, so a redraw that shows it again copies it instead of typesetting it again. */
-  private readonly rendered = new Map<string, DocumentFragment>();
-  private readonly prepared = new Map<string, unknown>();
+  private readonly renderCache = new Map<string, DocumentFragment>();
+  private readonly prepared = new Map<ElementKey, unknown>();
   private readonly keeps = new Map<string, unknown>();
-  /** Every colour this figure has shown, so a param change does not repaint a name. */
-  private named: ReadonlyMap<string, Color> = new Map();
-  /** The shown drawing's Markdown, for links redrawn after a resize. */
-  private markdown?: Drawing['markdown'];
+  private colorsShown: ReadonlyMap<string, Color> = new Map();
 
   constructor(parent: HTMLElement, private readonly host: FigureHost, private readonly sandbox: FigureSandbox = figureSandbox) {
     this.el = parent.appendChild(div('vicher-figure'));
@@ -184,31 +213,29 @@ export class FigureView {
     this.controller.abort();
     window.clearTimeout(this.settle);
     this.observer?.disconnect();
-    live.delete(this);
-    // The last figure going (a closed chat, the plugin unloading) stops the watch, so a reload does not leave one behind.
-    if (!live.size) {
-      themeObserver?.disconnect();
-      themeObserver = undefined;
-    }
+    unwatchTheme(this);
     this.clear();
   }
 
   retheme(): void {
     this.colours.clear();
-    if (this.figure && this.body?.isConnected) void this.draw(this.figure, true);
+    if (this.shown?.body.isConnected) void this.draw(this.shown.figure, true);
   }
 
-  /** `background` runs queue behind every figure on screen and every run the student asked for. */
-  private async execute(params = Object.fromEntries(this.values), background = false): Promise<{ ok: true; figure: FigureData } | { ok: false; error: string; repairable: boolean }> {
-    // A figure in a hidden tab has no box; it waits behind every figure on screen.
+  private get steps(): readonly StepView[] {
+    return this.shown?.steps ?? [];
+  }
+
+  private async execute(params = Object.fromEntries(this.values), { background = false } = {}): Promise<{ ok: true; figure: FigureData } | { ok: false; error: string; repairable: boolean }> {
     const near = (): number => {
       const box = this.el.getBoundingClientRect();
-      return box.width === 0 ? Infinity : background ? Number.MAX_SAFE_INTEGER : Math.abs(box.top);
+      if (box.width === 0) return HIDDEN_DISTANCE;
+      return background ? BACKGROUND_DISTANCE : Math.abs(box.top);
     };
     const result = await this.sandbox.run(this.source, params, near, this.controller.signal);
     if (!result.ok) return { ok: false, error: result.line ? `${result.error} (line ${result.line})` : result.error, repairable: result.repairable };
-    const valid = validateFigure(result.payload, this.named);
-    if (valid.ok) this.named = new Map([...this.named, ...valid.figure.colors]);
+    const valid = validateFigure(result.payload, this.colorsShown);
+    if (valid.ok) this.colorsShown = new Map([...this.colorsShown, ...valid.figure.colors]);
     return valid.ok ? { ok: true, figure: valid.figure } : { ok: false, error: valid.error, repairable: true };
   }
 
@@ -229,47 +256,44 @@ export class FigureView {
     });
   }
 
-  /** `typeset` is told when MathJax drew here at once, so its new glyphs are measured again once they show. */
-  private render(el: HTMLElement, markdown: string, renders: Promise<unknown>[], typeset: () => void): void {
-    const done = this.rendered.get(markdown);
+  private render(el: HTMLElement, markdown: string, renders: Renders): void {
+    const done = this.renderCache.get(markdown);
     if (done) {
       el.replaceChildren(done.cloneNode(true));
       return;
     }
     const remember = (): void => {
-      if (this.rendered.size >= RENDERED_LIMIT) this.rendered.clear();
+      if (this.renderCache.size >= RENDER_CACHE_LIMIT) this.renderCache.clear();
       const copy = createFragment();
       for (const node of el.childNodes) copy.append(node.cloneNode(true));
-      this.rendered.set(markdown, copy);
+      this.renderCache.set(markdown, copy);
     };
-    const parts = mathParts(markdown);
+    const parts = instantMathParts(markdown);
     if (parts) {
       try {
         el.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : this.host.renderMath(part.tex, part.display))));
-        typeset();
+        renders.instantMath = true;
         remember();
         return;
       } catch {
         // MathJax is not loaded yet; the Markdown render loads it.
       }
     }
-    renders.push(this.host.renderMarkdown(el, markdown).then(remember));
+    renders.pending.push(this.host.renderMarkdown(el, markdown).then(remember));
   }
 
   private async fitRange(figure: FigureData): Promise<void> {
     let ranged = false;
     for (const step of figure.steps) walk(step.root, (node) => (ranged ||= viewOf(node.type)?.holdsRange === true));
     if (!ranged) return;
-    // Only what holds a param's range is compared: a Graph's layout is laid out again on every draw.
-    const snapshot = (): string => JSON.stringify([...this.prepared].filter(([key]) => viewOf(key.slice(0, key.indexOf(':')))?.holdsRange));
-    const before = snapshot();
-    const runs = figure.params.flatMap((param) => rangeOf(param).map((value) => this.execute({ ...Object.fromEntries(this.values), [param.key]: value }, true)));
-    for (const result of await Promise.all(runs)) if (result.ok) this.prepare(result.figure, true);
-    if (this.controller.signal.aborted || snapshot() === before) return;
-    if (!this.rerunning && this.figure && this.body?.isConnected) void this.draw(this.figure, true);
+    const rangedSnapshot = (): string => JSON.stringify([...this.prepared].filter(([key]) => viewOf(keyType(key))?.holdsRange));
+    const before = rangedSnapshot();
+    const runs = figure.params.flatMap((param) => rangeOf(param).map((value) => this.execute({ ...Object.fromEntries(this.values), [param.key]: value }, { background: true })));
+    for (const result of await Promise.all(runs)) if (result.ok) this.prepare(result.figure, { rangedOnly: true });
+    if (this.controller.signal.aborted || rangedSnapshot() === before) return;
+    if (!this.rerunning && this.shown?.body.isConnected) void this.draw(this.shown.figure, true);
   }
 
-  /** A param changed: one run in flight per figure, and the latest value wins. */
   private async rerun(): Promise<void> {
     if (this.rerunning) {
       this.again = true;
@@ -283,7 +307,7 @@ export class FigureView {
         if (this.controller.signal.aborted) return;
         if (this.again) continue;
         if (this.paramError) this.paramError.textContent = result.ok ? '' : result.error;
-        if (result.ok) await this.draw(result.figure, result.figure.steps.length === this.figure?.steps.length);
+        if (result.ok) await this.draw(result.figure, result.figure.steps.length === this.shown?.figure.steps.length);
       } while (this.again);
     } finally {
       this.rerunning = false;
@@ -293,12 +317,10 @@ export class FigureView {
   private clear(): void {
     this.generation += 1;
     this.keeps.clear();
-    this.release?.();
-    this.release = this.playback = undefined;
+    this.shown?.unmountSide();
     this.releaseParams();
     destroy(this.steps);
-    this.steps = [];
-    this.body = undefined;
+    this.shown = undefined;
     this.el.replaceChildren();
   }
 
@@ -307,19 +329,27 @@ export class FigureView {
     this.paramControls = undefined;
   }
 
-  /**
-   * Draws `figure`. A redraw (a param change, a theme change) builds the new drawing hidden beside the one on screen
-   * and swaps them once its renders have finished, so the figure never blanks or jumps while it redraws.
-   */
   private async draw(figure: FigureData, keepStep: boolean): Promise<void> {
     const generation = (this.generation += 1);
-    const shown = this.body?.isConnected ? this.body : undefined;
-    if (!shown) this.el.replaceChildren();
-    const renders: Promise<unknown>[] = [];
-    let typeset = false;
-    const typed = (): void => {
-      typeset = true;
-    };
+    const swap = this.shown?.body.isConnected === true;
+    if (!swap) this.el.replaceChildren();
+    const built = this.build(figure, { hidden: swap });
+    if (!swap) this.commit(built, keepStep);
+    await Promise.allSettled(built.renders.pending);
+    if (generation !== this.generation) {
+      if (built !== this.shown) {
+        built.body.remove();
+        built.unmountSide();
+        destroy(built.steps);
+      }
+      return;
+    }
+    if (swap) this.commit(built, keepStep);
+    this.settleLayout(built, generation);
+  }
+
+  private build(figure: FigureData, { hidden }: { hidden: boolean }): Built {
+    const renders: Renders = { pending: [], instantMath: false };
     const colour: TexColour = (color, fill) => this.colour(color, fill);
     const drawing: Drawing = {
       markdown: (el, text) => {
@@ -327,38 +357,20 @@ export class FigureView {
           el.textContent = typeof text === 'number' ? formatFigure(text) : text;
           return;
         }
-        this.render(el, figureText(drawTexIn(text, colour)), renders, typed);
+        this.render(el, figureText(drawTexIn(text, colour)), renders);
       },
       tex: (el, tex) => {
-        this.render(el, figureText(`$$\n${drawTex(tex, colour)}\n$$`), renders, typed);
+        this.render(el, figureText(`$$\n${drawTex(tex, colour)}\n$$`), renders);
       },
-      prepared: this.prepare(figure, false),
+      prepared: this.prepare(figure),
       lanes: pointerLanes(figure),
       colorOf: (name) => (name ? figure.colors.get(name) : undefined),
       instances: new Map(),
     };
 
-    if (figure.params.length && !this.params?.isConnected) {
-      this.releaseParams();
-      this.params = this.el.appendChild(div('vicher-figure-params'));
-      this.paramControls = mount(ParamControls, {
-        target: this.params,
-        props: {
-          params: figure.params,
-          values: this.values,
-          label: drawing.markdown,
-          change: (key, value) => {
-            this.values.set(key, value);
-            void this.rerun();
-          },
-        },
-      });
-      // The labels render through effects, which must run now for `renders` to hold them.
-      flushSync();
-      this.paramError = this.el.appendChild(div('vicher-figure-param-error'));
-    }
+    if (figure.params.length && !this.params?.isConnected) this.mountParams(figure, drawing.markdown);
     const body = this.el.appendChild(div('vicher-figure-body'));
-    if (shown) body.classList.add('is-pending');
+    if (hidden) body.classList.add('is-pending');
     if (figure.title) drawing.markdown(body.appendChild(div('vicher-figure-title')), figure.title);
     const main = body.appendChild(div('vicher-figure-main'));
     const scroll = main.appendChild(div('vicher-figure-scroll'));
@@ -368,7 +380,7 @@ export class FigureView {
       const view: StepView = { el: stack.appendChild(div('vicher-figure-step')), links: [], drawn: [], dirty: false };
       const groups = new Map<string, string>();
       const states = new Map<string, string>();
-      const keys = new Map<FigureNode, string>();
+      const keys = new Map<FigureNode, ElementKey>();
       walk(step.root, (node, key) => {
         keys.set(node, key);
         if ('groups' in node && node.groups) for (const [id, name] of node.groups) groups.set(id, name);
@@ -385,7 +397,7 @@ export class FigureView {
     const side = main.appendChild(div('vicher-figure-side'));
     let playback: ReturnType<typeof Playback> | undefined;
     let list: ReturnType<typeof StepList> | undefined;
-    const listed = figure.steps.length > 1 && figure.steps.length <= MAX_LISTED;
+    const listed = figure.steps.length > 1 && figure.steps.length <= MAX_LISTED_STEPS;
     let narrate: ((index: number) => void) | undefined;
     let placeSide: (() => void) | undefined;
     if (figure.steps.some((step) => step.caption || step.heading)) {
@@ -395,7 +407,7 @@ export class FigureView {
           steps: figure.steps,
           write: drawing.markdown,
           pick: (index) => {
-            this.playback?.stop();
+            this.shown?.playback?.stop();
             this.show(index);
           },
         },
@@ -405,14 +417,9 @@ export class FigureView {
       // The captions render through effects, which must run now for `renders` to hold them.
       flushSync();
       narrate = (index) => stepList.show(index);
-      // Under the drawing, a list would push the current step out of view; one caption with the full player stays beside it.
-      // A wrapped side column starts at the drawing's left edge, whatever its height.
       if (listed) {
         placeSide = () => {
-          // Measured without `is-under`, whose full-width basis would keep the column wrapped once the pane widens again.
-          side.classList.remove('is-under');
-          const under = side.offsetLeft <= scroll.offsetLeft + 1;
-          side.classList.toggle('is-under', under);
+          const under = toggleUnder(side, () => side.offsetLeft <= scroll.offsetLeft + 1);
           stepList.single(under);
           playback?.playOnly(!under);
           flushSync();
@@ -439,74 +446,91 @@ export class FigureView {
 
     this.fitGraphs(body);
 
-    const release = (): void => {
-      if (list) void unmount(list);
-      if (playback) void unmount(playback);
+    return {
+      figure,
+      body,
+      steps,
+      markdown: drawing.markdown,
+      renders,
+      narrate,
+      placeSide,
+      playback,
+      unmountSide: () => {
+        if (list) void unmount(list);
+        if (playback) void unmount(playback);
+      },
     };
-    const commit = (): void => {
-      this.release?.();
-      destroy(this.steps);
-      shown?.remove();
-      body.classList.remove('is-pending');
-      this.figure = figure;
-      this.steps = steps;
-      this.narrate = narrate;
-      this.placeSide = placeSide;
-      this.playback = playback;
-      this.release = release;
-      this.body = body;
-      this.markdown = drawing.markdown;
-      this.show(keepStep ? Math.min(this.current, figure.steps.length - 1) : 0);
-    };
-    if (!shown) commit();
+  }
 
-    // Links and reserved widths need every box measured, so they wait for each Markdown and MathJax render.
-    await Promise.allSettled(renders);
-    if (generation !== this.generation) {
-      if (body !== this.body) {
-        body.remove();
-        release();
-        destroy(steps);
-      }
-      return;
-    }
-    if (shown) commit();
-    // Diagram labels drawn while their render ran were placed from an estimate.
-    const settled = renders.length;
-    this.remeasure(drawing.markdown, renders.length > 0);
-    // Links are placed again once the fonts load and once their own labels, rendered as the links were drawn, have finished:
-    // a rendered label is copied, so this second draw measures it whole.
-    void Promise.allSettled([...renders.slice(settled), document.fonts?.ready]).then(() => {
-      if (generation === this.generation) for (const step of this.steps) drawLinks(step.el, step.links, drawing.markdown);
+  private mountParams(figure: FigureData, label: Markdown): void {
+    this.releaseParams();
+    this.params = this.el.appendChild(div('vicher-figure-params'));
+    this.paramControls = mount(ParamControls, {
+      target: this.params,
+      props: {
+        params: figure.params,
+        values: this.values,
+        label,
+        change: (key, value) => {
+          this.values.set(key, value);
+          void this.rerun();
+        },
+      },
     });
-    if (typeset) {
+    // The labels render through effects, which must run now for `renders` to hold them.
+    flushSync();
+    this.paramError = this.el.appendChild(div('vicher-figure-param-error'));
+  }
+
+  private commit(built: Built, keepStep: boolean): void {
+    this.shown?.unmountSide();
+    destroy(this.steps);
+    this.shown?.body.remove();
+    built.body.classList.remove('is-pending');
+    this.shown = built;
+    this.show(keepStep ? Math.min(this.current, built.figure.steps.length - 1) : 0);
+  }
+
+  private settleLayout(built: Built, generation: number): void {
+    const { renders } = built;
+    const linkLabelsFrom = renders.pending.length;
+    if (linkLabelsFrom) this.remeasureLabels();
+    else this.remeasure();
+    // Links are placed again once the fonts and their own labels have loaded: a rendered label is copied, so this second draw measures it whole.
+    void Promise.allSettled([...renders.pending.slice(linkLabelsFrom), document.fonts?.ready]).then(() => {
+      if (generation === this.generation) for (const step of this.steps) this.placeLinks(step);
+    });
+    if (renders.instantMath) {
       void this.host.finishRenderMath().then(() => {
-        if (generation === this.generation) this.remeasure(drawing.markdown, true);
+        if (generation === this.generation) this.remeasureLabels();
       });
     }
   }
 
-  /** Places what depends on measured boxes again: reserved widths, links, and with `labels` every step's drawings, whose labels were placed from an estimate. */
-  private remeasure(markdown: Drawing['markdown'], labels: boolean): void {
-    if (labels) {
-      // Hidden steps are laid out too, so every label is measured now and no step grows a Diagram's room when it is first shown.
-      for (const step of this.steps) for (const drawn of step.drawn) drawn.repaint?.();
-      for (const step of this.steps) if (step.dirty) this.repaint(step);
-    }
-    for (const step of this.steps) this.placeCards(step.el);
-    this.reserveWidths();
-    for (const step of this.steps) drawLinks(step.el, step.links, markdown);
-    this.placeSide?.();
+  private remeasureLabels(): void {
+    for (const step of this.steps) for (const drawn of step.drawn) drawn.repaint?.();
+    for (const step of this.steps) if (step.dirty) this.repaint(step);
+    this.remeasure();
   }
 
-  /** Marks each Column that its Row wrapped under the element before it, so a Column of cards runs as a row there (`styles.css`). */
-  private placeCards(root: HTMLElement): void {
+  private remeasure(): void {
+    for (const step of this.steps) this.markWrappedColumns(step.el);
+    this.reserveWidths();
+    for (const step of this.steps) this.placeLinks(step);
+    this.shown?.placeSide?.();
+  }
+
+  private markWrappedColumns(root: HTMLElement): void {
     for (const column of root.querySelectorAll<HTMLElement>('.vicher-figure-row > .vicher-figure-column')) {
-      // Measured without `is-under`, whose full-width basis would keep the Column wrapped once the pane widens again.
-      column.classList.remove('is-under');
-      const before = column.previousElementSibling as HTMLElement | null;
-      column.classList.toggle('is-under', !!before?.offsetHeight && column.offsetTop >= before.offsetTop + before.offsetHeight);
+      toggleUnder(column, () => {
+        const before = column.previousElementSibling as HTMLElement | null;
+        return !!before?.offsetHeight && column.offsetTop >= before.offsetTop + before.offsetHeight;
+      });
     }
+  }
+
+  private placeLinks(step: StepView): void {
+    if (this.shown) drawLinks(step.el, step.links, this.shown.markdown);
   }
 
   private show(index: number): void {
@@ -517,43 +541,42 @@ export class FigureView {
     });
     const step = this.steps[index];
     if (step?.dirty) this.repaint(step);
-    this.narrate?.(index);
-    this.playback?.update(this.steps.length - 1, index, { ms: STEP_MS, offset: 1 });
+    this.shown?.narrate?.(index);
+    this.shown?.playback?.update(this.steps.length - 1, index, { ms: PLAY_STEP_MS, offset: 1 });
     flushSync();
   }
 
   private resized(): void {
     const width = this.canvasWidth();
-    if (!this.steps.length || width === this.width) return;
+    const shown = this.shown;
+    if (!shown?.steps.length || width === this.width) return;
     this.width = width;
-    this.placeSide?.();
-    if (this.body) this.fitGraphs(this.body);
-    this.steps.forEach((step, k) => {
+    shown.placeSide?.();
+    this.fitGraphs(shown.body);
+    shown.steps.forEach((step, k) => {
       if (k === this.current) this.repaint(step);
       else step.dirty = true;
     });
     // A reserved width was measured at the old width, and a box that fills the figure would hold the figure at it.
     this.releaseWidths();
-    // Hidden steps share the grid cell, so their old widths would keep the figure as wide as before; they repaint once the resize settles.
     window.clearTimeout(this.settle);
     this.settle = window.setTimeout(() => {
       if (this.controller.signal.aborted) return;
       for (const step of this.steps) if (step.dirty) this.repaint(step);
       this.reserveWidths();
-    }, SETTLE_MS);
+    }, RESIZE_SETTLE_MS);
   }
 
   private repaint(step: StepView): void {
     step.dirty = false;
     for (const drawn of step.drawn) drawn.repaint?.();
-    this.placeCards(step.el);
-    if (this.markdown) drawLinks(step.el, step.links, this.markdown);
+    this.markWrappedColumns(step.el);
+    this.placeLinks(step);
   }
 
-  /** A Graph wider than the pane shrinks to fit, down to 9 px text; past that it scrolls. */
   private fitGraphs(root: HTMLElement): void {
     for (const graph of root.querySelectorAll<HTMLElement>('.vicher-figure-graph')) {
-      graph.style.zoom = String(Math.min(1, Math.max(9 / GRAPH_FONT, this.width / parseFloat(graph.style.width))));
+      graph.style.zoom = String(Math.min(1, Math.max(MIN_GRAPH_FONT / GRAPH_FONT, this.width / parseFloat(graph.style.width))));
     }
   }
 
@@ -575,9 +598,8 @@ export class FigureView {
     return rgb;
   }
 
-  /** What each view prepares over its element's instances in every step, by key, from what it prepared last; `ranged` only for views that hold a param's range. */
-  private prepare(figure: FigureData, ranged: boolean): Map<string, unknown> {
-    const uses = new Map<string, FigureNode[]>();
+  private prepare(figure: FigureData, { rangedOnly = false } = {}): Map<ElementKey, unknown> {
+    const uses = new Map<ElementKey, FigureNode[]>();
     for (const step of figure.steps) {
       walk(step.root, (node, key) => {
         const nodes = uses.get(key);
@@ -587,12 +609,11 @@ export class FigureView {
     }
     for (const [key, nodes] of uses) {
       const view = viewOf(nodes[0].type);
-      if (view?.prepare && (!ranged || view.holdsRange)) this.prepared.set(key, view.prepare(nodes, view.holdsRange ? this.prepared.get(key) : undefined));
+      if (view?.prepare && (!rangedOnly || view.holdsRange)) this.prepared.set(key, view.prepare(nodes, view.holdsRange ? this.prepared.get(key) : undefined));
     }
     return this.prepared;
   }
 
-  /** After the first draw and after each resize, each id keeps its widest box over the steps, so nothing jitters while stepping. */
   private reserveWidths(): void {
     this.releaseWidths();
     const widest = new Map<string, number>();
@@ -614,14 +635,14 @@ export class FigureView {
     for (const step of this.steps) for (const el of step.el.querySelectorAll<HTMLElement>('[data-figure-id]')) el.style.removeProperty('min-width');
   }
 
-  private drawBlocks(nodes: readonly FigureNode[], parent: HTMLElement, view: StepView, drawing: Drawing, marksOf: (id: string) => Marks, keys: ReadonlyMap<FigureNode, string>): void {
+  private drawBlocks(nodes: readonly FigureNode[], parent: HTMLElement, view: StepView, drawing: Drawing, marksOf: (id: string) => Marks, keys: ReadonlyMap<FigureNode, ElementKey>): void {
     for (const node of nodes) {
       if (isLink(node)) {
         view.links.push({ ...node, color: drawing.colorOf(node.group) });
         continue;
       }
       const key = keys.get(node)!;
-      const instance: Instance = { key, view };
+      const instance: Instance = { view };
       const instances = drawing.instances.get(key);
       if (instances) instances.push(instance);
       else drawing.instances.set(key, [instance]);
@@ -669,10 +690,10 @@ function destroy(steps: readonly StepView[]): void {
   for (const step of steps) for (const drawn of step.drawn) drawn.destroy?.();
 }
 
-function pointerLanes(figure: FigureData): Map<string, Lane> {
-  const lanes = new Map<string, Lane>();
+function pointerLanes(figure: FigureData): Map<ElementKey, Lane> {
+  const lanes = new Map<ElementKey, Lane>();
   for (const step of figure.steps) {
-    const owner = new Map<string, string>();
+    const owner = new Map<string, ElementKey>();
     const counts = new Map<string, number>();
     const pointers: Extract<FigureNode, { type: 'Pointer' }>[] = [];
     walk(step.root, (node, key) => {
@@ -684,9 +705,9 @@ function pointerLanes(figure: FigureData): Map<string, Lane> {
       if (key === undefined) continue;
       const count = (counts.get(pointer.to) ?? 0) + 1;
       counts.set(pointer.to, count);
-      const lane = lanes.get(key) ?? { count: 0, name: 0, names: [] };
+      const lane = lanes.get(key) ?? { maxPointers: 0, longestNameChars: 0, names: [] };
       const names = lane.names.includes(pointer.name) ? lane.names : [...lane.names, pointer.name];
-      lanes.set(key, { count: Math.max(lane.count, count), name: Math.max(lane.name, pointer.name.length), names });
+      lanes.set(key, { maxPointers: Math.max(lane.maxPointers, count), longestNameChars: Math.max(lane.longestNameChars, pointer.name.length), names });
     }
   }
   return lanes;

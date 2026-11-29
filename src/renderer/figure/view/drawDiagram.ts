@@ -1,7 +1,7 @@
 import { type Extent, type Room } from '@/renderer/figure/packages/diagram/diagramExtent';
 import { estimateLabel, labelOf, layoutDiagram, type LabelSize } from '@/renderer/figure/packages/diagram/layoutDiagram';
 import type { ColorOf } from '@/renderer/figure/marks';
-import { arrowHeads, div, type Markdown, markData, markInk, svg, textInk } from '@/renderer/figure/view/dom';
+import { arrowHeads, div, type Markdown, markData, markInk, measureBoxes, svg, textInk } from '@/renderer/figure/view/dom';
 import type { DiagramLayer, FigureNode } from '@/renderer/figure/FigureData';
 
 type Diagram = Extract<FigureNode, { type: 'Diagram' }>;
@@ -21,7 +21,6 @@ export function drawDiagram(el: HTMLElement, diagram: Diagram, extent: Extent, a
   };
   el.replaceChildren();
   el.classList.add('vicher-figure-diagram');
-  // Every label is drawn and then measured in one layout; one not laid out (no layout, or a render still running) keeps an estimate.
   const boxes = new Map<DiagramLayer, HTMLElement>();
   const sizes = new Map<DiagramLayer, LabelSize>();
   for (const layer of diagram.children) {
@@ -34,10 +33,7 @@ export function drawDiagram(el: HTMLElement, diagram: Diagram, extent: Extent, a
     boxes.set(layer, box);
     sizes.set(layer, estimateLabel(text));
   }
-  for (const [layer, box] of boxes) {
-    const rect = box.getBoundingClientRect();
-    if (rect.width) sizes.set(layer, { width: rect.width, height: rect.height });
-  }
+  for (const [layer, size] of measureBoxes(boxes)) sizes.set(layer, size);
   const layout = layoutDiagram(diagram, extent, available, sizes, keep);
 
   const { frame } = layout;

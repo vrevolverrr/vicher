@@ -7,7 +7,7 @@ export const TableView: ElementView<NodeOf<'Table'>> = {
     ctx.mark(wrap, node.id);
     if (node.title !== undefined) ctx.markdown(ctx.child('vicher-figure-title', wrap), node.title);
     const table = wrap.appendChild(createEl('table'));
-    if (ctx.lane) wrap.style.paddingLeft = `${ctx.lane.name + 3}ch`;
+    if (ctx.lane) wrap.style.paddingLeft = `${ctx.lane.longestNameChars + 3}ch`;
     const head = table.createTHead().insertRow();
     for (const column of node.columns) ctx.markdown(head.appendChild(Object.assign(createEl('th'), { className: 'vicher-figure-cell' })), column);
     const rows = table.createTBody();

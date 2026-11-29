@@ -1,4 +1,4 @@
-import { div, markData, markInk, reducedMotion, svg, textInk } from '@/renderer/figure/view/dom';
+import { div, markData, markInk, measureBoxes, reducedMotion, svg, textInk } from '@/renderer/figure/view/dom';
 import { isPlain } from '@/renderer/figure/figureText';
 import type { Layer, PlotModel, Point } from '@/renderer/figure/packages/plot/PlotModel';
 import { mixModel, modelDistance, type ResolvedModel, sameShape } from '@/renderer/figure/packages/plot/mixModel';
@@ -11,9 +11,9 @@ const SERIES = 6;
 const MIN_WIDTH = 260;
 const FALLBACK_WIDTH = 480;
 const HEIGHT = 300;
-/** How quickly a changed plot catches up with its new data, in milliseconds, and how close counts as arrived. */
 const CATCH_UP_MS = 70;
-const ARRIVED = 0.0015;
+const ARRIVED_DISTANCE = 0.0015;
+const STROKE_PAD = 2;
 
 function swatch(kind: string, color: string): HTMLElement {
   const el = createEl('i');
@@ -29,14 +29,20 @@ function key(label: HTMLElement, color: string, kind: string): HTMLElement {
   return item;
 }
 
-const LABEL_AVOIDS_DOTS = 256;
+const MAX_DOTS_LABELS_AVOID = 256;
 const readout = (v: number) => minus(String(+v.toPrecision(4)));
 const seriesColor = (n: number) => `var(--vicher-series-${((n - 1) % SERIES) + 1})`;
 
 let sequence = 0;
 
-/** Splits a line of points where the function is undefined, so a gap is not joined across. */
-function runs(points: readonly Point[]): [number, number][][] {
+function legendName(layer: Layer): string | undefined {
+  if (layer.kind === 'dot') return layer.name;
+  if (layer.kind === 'note' || layer.kind === 'rule' || layer.kind === 'arrow') return undefined;
+  if (layer.kind === 'bars' && layer.mode === 'waterfall') return undefined;
+  return layer.label;
+}
+
+function splitAtGaps(points: readonly Point[]): [number, number][][] {
   const out: [number, number][][] = [];
   let current: [number, number][] = [];
   for (const [x, y] of points) {
@@ -63,8 +69,7 @@ export class PlotChart {
   writeLabel: (el: HTMLElement, text: string) => void = (el, text) => {
     el.textContent = text;
   };
-  /** Each label as drawn, written once: the legend shows it and the tooltip copies it, whether or not the legend lists it. */
-  private readonly labels = new Map<string, HTMLElement>();
+  private readonly labelCache = new Map<string, HTMLElement>();
   private readonly typesetLabels = new Map<string, HTMLElement>();
   private legendKey = '';
 
@@ -81,7 +86,7 @@ export class PlotChart {
     const target: ResolvedModel = { ...model, y: model.y ?? fitY(model) };
     const from = this.shown;
     this.target = target;
-    if (!from || reducedMotion() || !sameShape(from, target) || modelDistance(from, target) < ARRIVED) {
+    if (!from || reducedMotion() || !sameShape(from, target) || modelDistance(from, target) < ARRIVED_DISTANCE) {
       this.arrive(target);
       return;
     }
@@ -92,7 +97,7 @@ export class PlotChart {
   }
 
   repaint(): void {
-    if (this.shown) this.paint(this.shown, this.raf === null);
+    if (this.shown) this.paint(this.shown, { atRest: this.raf === null });
   }
 
   destroy(): void {
@@ -106,19 +111,19 @@ export class PlotChart {
     if (!shown || !target) return;
     const next = mixModel(shown, target, 1 - Math.exp(-Math.min(now - this.last, 64) / CATCH_UP_MS));
     this.last = now;
-    if (!next || modelDistance(next, target) < ARRIVED) {
+    if (!next || modelDistance(next, target) < ARRIVED_DISTANCE) {
       this.arrive(target);
       return;
     }
     this.shown = next;
-    this.paint(next, false);
+    this.paint(next, { atRest: false });
     this.raf = window.requestAnimationFrame(this.step);
   };
 
   private arrive(target: ResolvedModel): void {
     this.stop();
     this.shown = target;
-    this.paint(target, true);
+    this.paint(target, { atRest: true });
   }
 
   private stop(): void {
@@ -130,8 +135,7 @@ export class PlotChart {
     return Math.max(MIN_WIDTH, Math.floor(this.frame.clientWidth) || FALLBACK_WIDTH);
   }
 
-  /** Draws `model` as it is. Hover is added only for a plot at rest, since it is rebuilt with every frame. */
-  private paint(model: ResolvedModel, interactive: boolean): void {
+  private paint(model: ResolvedModel, { atRest }: { atRest: boolean }): void {
     const width = this.measure();
     const layout = layoutPlot(model, width, Math.round(this.height(width)));
     const { height, margin, pw, ph, shift, x0, x1, y0, y1, cats, labels, xTicks, sx, sy } = layout;
@@ -164,8 +168,7 @@ export class PlotChart {
     }
 
     const clipId = `vicher-plot-clip-${++sequence}`;
-    // The clip leaves room for half a stroke, so a line running along an edge is not cut in half.
-    svg('rect', { x: margin.left - 2, y: margin.top - 2, width: pw + 4, height: ph + 4 }, svg('clipPath', { id: clipId }, svg('defs', {}, root)));
+    svg('rect', { x: margin.left - STROKE_PAD, y: margin.top - STROKE_PAD, width: pw + 2 * STROKE_PAD, height: ph + 2 * STROKE_PAD }, svg('clipPath', { id: clipId }, svg('defs', {}, root)));
     const data = svg('g', { 'clip-path': `url(#${clipId})` }, root);
     const path = (points: readonly [number, number][]) => 'M' + points.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join('L');
     const pending: (LabelBox & { text: string; strong: boolean; el?: HTMLElement; ink?: string; dim?: boolean })[] = [];
@@ -176,16 +179,16 @@ export class PlotChart {
       const color = colors[index];
       if (layer.kind === 'area') {
         let target = data;
-        // A rectangle is its own path from `from` to `to`; clipping it there would cut half its outline away.
-        if (!layer.bar && (layer.from !== undefined || layer.to !== undefined)) {
+        const windowedCurve = !layer.bar && (layer.from !== undefined || layer.to !== undefined);
+        if (windowedCurve) {
           const left = sx(Math.max(x0, layer.from ?? x0));
           const right = sx(Math.min(x1, layer.to ?? x1));
           const id = `${clipId}-area-${index}`;
           svg('rect', { x: left, y: margin.top, width: Math.max(0, right - left), height: ph }, svg('clipPath', { id }, svg('defs', {}, root)));
           target = svg('g', { 'clip-path': `url(#${id})` }, data);
         }
-        const lower = layer.lower ? runs(layer.lower).flat() : null;
-        for (const run of runs(layer.points)) {
+        const lower = layer.lower ? splitAtGaps(layer.lower).flat() : null;
+        for (const run of splitAtGaps(layer.points)) {
           const first = run[0];
           const last = run[run.length - 1];
           const back = lower
@@ -195,7 +198,7 @@ export class PlotChart {
           markData(svg('path', { d: `${path(run)}L${path(back).slice(1)}Z`, fill: color, 'fill-opacity': layer.bar ? 0.3 : 0.18, stroke: layer.bar ? (layer.state ? 'var(--text-normal)' : color) : layer.state ? color : undefined, class: 'vicher-plot-area' }, target), layer);
         }
       } else if (layer.kind === 'line') {
-        for (const run of runs(layer.points)) markData(svg('path', { d: path(run), stroke: color, class: 'vicher-plot-line' }, data), layer);
+        for (const run of splitAtGaps(layer.points)) markData(svg('path', { d: path(run), stroke: color, class: 'vicher-plot-line' }, data), layer);
       }
     });
 
@@ -222,22 +225,16 @@ export class PlotChart {
         const marker = `${clipId}-arrow-${index}`;
         const head = svg('marker', { id: marker, viewBox: '0 0 10 10', refX: 9, refY: 5, markerUnits: 'userSpaceOnUse', markerWidth: 12, markerHeight: 12, orient: 'auto-start-reverse' }, svg('defs', {}, root));
         svg('path', { d: 'M0 0L10 5L0 10z', fill: color }, head);
-        // A vector of no length has no direction, so it draws no head; its label still says "0 m/s".
-        if (layer.from[0] !== layer.to[0] || layer.from[1] !== layer.to[1]) markData(svg('path', { d: path([layer.from, layer.to]), stroke: color, 'marker-end': `url(#${marker})`, class: 'vicher-plot-line vicher-plot-arrow' }, data), layer);
+        const hasLength = layer.from[0] !== layer.to[0] || layer.from[1] !== layer.to[1];
+        if (hasLength) markData(svg('path', { d: path([layer.from, layer.to]), stroke: color, 'marker-end': `url(#${marker})`, class: 'vicher-plot-line vicher-plot-arrow' }, data), layer);
         if (layer.label) label(sx((layer.from[0] + layer.to[0]) / 2), sy((layer.from[1] + layer.to[1]) / 2), layer.label, true);
       }
     });
 
-    const avoid = model.layers.flatMap((l) => (l.kind === 'line' || l.kind === 'area' ? runs(l.points).map((run) => run.map(([x, y]) => [sx(x), sy(y)] as const)) : []));
-    // Typeset labels are measured in one pass, since each read forces a layout. One not laid out yet (its render still
-    // running, or no layout) keeps its estimate until the owner repaints.
-    for (const item of pending) {
-      const box = item.el?.getBoundingClientRect();
-      if (box?.width) Object.assign(item, { width: box.width, height: box.height });
-    }
+    const avoid = model.layers.flatMap((l) => (l.kind === 'line' || l.kind === 'area' ? splitAtGaps(l.points).map((run) => run.map(([x, y]) => [sx(x), sy(y)] as const)) : []));
+    for (const [item, size] of measureBoxes(pending.flatMap((item) => (item.el ? [[item, item.el] as const] : [])))) Object.assign(item, size);
     const dots = model.layers.flatMap((l) => (l.kind === 'dot' ? [{ x: sx(l.x), y: sy(l.y), r: l.state === 'active' ? 11 : 6 }] : []));
-    // shortcut: a cloud of dots is not avoided, since labels are placed every animation frame; raise it if clouds lose their labels.
-    const fixed = dots.length > LABEL_AVOIDS_DOTS ? [] : dots.map(({ x, y, r }) => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }));
+    const fixed = dots.length > MAX_DOTS_LABELS_AVOID ? [] : dots.map(({ x, y, r }) => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }));
     placeLabels(pending, { x0: margin.left, y0: margin.top, x1: margin.left + pw, y1: margin.top + ph }, avoid, fixed).forEach((at, i) => {
       const { text, strong, height, el, ink, dim } = pending[i];
       if (el) {
@@ -248,7 +245,7 @@ export class PlotChart {
       drawn.classList.toggle('is-dim', dim === true);
     });
 
-    if (!cats && interactive) this.addHover(model, colors, { x0, x1, y0, y1, margin, pw, ph, sx, sy });
+    if (!cats && atRest) this.addHover(model, colors, { x0, x1, y0, y1, margin, pw, ph, sx, sy });
   }
 
   private assignColors(layers: readonly Layer[]): string[] {
@@ -258,7 +255,6 @@ export class PlotChart {
     return layers.map((layer) => {
       const ink = markInk(layer);
       if (ink) return ink;
-      // Unnamed bars are one series, such as the rectangles of a Riemann sum.
       if (layer.kind === 'area' && layer.bar && !layer.label) return (bars ??= seriesColor(next++));
       if (layer.kind === 'note') return 'var(--text-normal)';
       if (layer.kind === 'line' && layer.neutral) return 'var(--text-muted)';
@@ -274,18 +270,16 @@ export class PlotChart {
     const entries: [string, string, string][] = [];
     const seen = new Set<string>();
     layers.forEach((layer, index) => {
-      // A dot or a rule writes its label on the plot, so only layers with a swatch to explain are listed: a set of dots by its name.
-      const name = layer.kind === 'dot' ? layer.name : layer.kind === 'note' || layer.kind === 'rule' || layer.kind === 'arrow' ? undefined : layer.label;
+      const name = legendName(layer);
       if (!name || seen.has(name)) return;
-      if (layer.kind === 'bars' && layer.mode === 'waterfall') return;
       seen.add(name);
       entries.push([name, colors[index], layer.kind]);
     });
     if (layers.some((layer) => layer.kind === 'bars' && layer.mode === 'waterfall')) {
       entries.push(['Total', 'var(--vicher-series-1)', 'bars'], ['Increase', 'var(--color-green)', 'bars'], ['Decrease', 'var(--color-red)', 'bars']);
     }
-    // A single entry the y-axis title already names only repeats it.
-    if (entries.length === 1 && yLabel?.toLowerCase().includes(entries[0][0].toLowerCase())) entries.length = 0;
+    const repeatsAxisTitle = entries.length === 1 && yLabel?.toLowerCase().includes(entries[0][0].toLowerCase());
+    if (repeatsAxisTitle) entries.length = 0;
     const legendKey = JSON.stringify(entries);
     if (legendKey === this.legendKey) return;
     this.legendKey = legendKey;
@@ -293,11 +287,11 @@ export class PlotChart {
   }
 
   private label(text: string): HTMLElement {
-    let label = this.labels.get(text);
+    let label = this.labelCache.get(text);
     if (!label) {
       label = createSpan();
       this.writeLabel(label, text);
-      this.labels.set(text, label);
+      this.labelCache.set(text, label);
     }
     return label;
   }
@@ -384,7 +378,7 @@ export class PlotChart {
       let anchor: number | null = null;
       const rows: [string, string, string][] = [];
       lines.forEach(({ layer, color }, i) => {
-        const near = nearest(layer.points, at);
+        const near = nearestInSorted(layer.points, at);
         if (!near) { dots[i].setAttribute('visibility', 'hidden'); return; }
         anchor ??= near[0];
         const inside = near[1] !== null && Number.isFinite(near[1]) && near[1] >= g.y0 && near[1] <= g.y1;
@@ -426,8 +420,7 @@ export class PlotChart {
   }
 }
 
-/** The point whose x is closest to `at`; the points run left to right. */
-function nearest(points: readonly Point[], at: number): Point | null {
+function nearestInSorted(points: readonly Point[], at: number): Point | null {
   if (!points.length) return null;
   let low = 0;
   let high = points.length - 1;

@@ -77,3 +77,13 @@ export function computedColour(parent: HTMLElement, value: string): string {
   probe.remove();
   return colour;
 }
+
+/** Each element's laid-out size, read in one pass once the caller has written them all, since a read after a write forces a layout. One not laid out yet (no layout, or its render still running) is left out. */
+export function measureBoxes<K>(boxes: Iterable<readonly [K, Element]>): Map<K, { width: number; height: number }> {
+  const sizes = new Map<K, { width: number; height: number }>();
+  for (const [key, el] of boxes) {
+    const { width, height } = el.getBoundingClientRect();
+    if (width) sizes.set(key, { width, height });
+  }
+  return sizes;
+}
