@@ -71,6 +71,11 @@ if (typeof HTMLElement !== 'undefined') {
   });
 }
 
+// jsdom has no popover API.
+if (typeof HTMLElement !== 'undefined' && !('showPopover' in HTMLElement.prototype)) {
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+}
+
 // jsdom has no matchMedia, which `canAnimate` reads on every call.
 if (typeof window !== 'undefined' && typeof HTMLElement !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (media: string) => ({ media, matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;

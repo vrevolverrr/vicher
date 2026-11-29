@@ -10,8 +10,7 @@ export interface TourStage {
   clear(): void;
 }
 
-/** What the tour is doing, for whoever lists its steps: a step on screen, or one whose text could not be found. Null when it rests. */
-export type TourEvent = { step: TourStep; state: 'playing' | 'missed' } | null;
+export type TourEvent = { state: 'playing' | 'missed'; step: TourStep } | { state: 'resting' };
 
 export type Pause = (ms: number, signal: AbortSignal) => Promise<void>;
 
@@ -89,7 +88,7 @@ export class HighlightTour {
     this.abort.abort();
     this.release?.();
     this.stage.rest();
-    this.emit(null);
+    this.emit({ state: 'resting' });
   }
 
   /** Ends the walk, takes its marks away, and readies the tour for a new reply. */
@@ -127,7 +126,7 @@ export class HighlightTour {
       if (!signal.aborted) {
         this.playing = false;
         this.stage.rest();
-        this.emit(null);
+        this.emit({ state: 'resting' });
       }
     }
   }

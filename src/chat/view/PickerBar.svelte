@@ -94,10 +94,10 @@
         {@const choice = host.choice(agent)}
         {@const auto = models.find((model) => model.isDefault)}
         {@const here = agent === shown.agent}
-        {@render option('Auto', auto?.name, here && !choice.model, () => host.choose(agent, { effort: supportedEffortOrDefault(choice.effort, auto) }))}
+        {@render option('Auto', auto?.name, here && !choice.model, () => host.switchAgentAndChoose(agent, { effort: supportedEffortOrDefault(choice.effort, auto) }))}
         {#each models as model (model.id)}
           {@render option(model.name, undefined, here && model.id === choice.model,
-            () => host.choose(agent, { model: model.id, name: model.name, effort: supportedEffortOrDefault(choice.effort, model) }))}
+            () => host.switchAgentAndChoose(agent, { model: model.id, name: model.name, effort: supportedEffortOrDefault(choice.effort, model) }))}
         {/each}
       {/await}
     </div>
@@ -110,7 +110,7 @@
   {/snippet}
   {#await host.models(shown.agent) then models}
     {#each [undefined, ...current(models)?.efforts ?? []] as effort (effort)}
-      {@render option(effortName(effort), undefined, effort === shown.choice.effort, () => host.choose(shown.agent, { ...shown.choice, effort }))}
+      {@render option(effortName(effort), undefined, effort === shown.choice.effort, () => host.switchAgentAndChoose(shown.agent, { ...shown.choice, effort }))}
     {/each}
   {/await}
 </Picker>

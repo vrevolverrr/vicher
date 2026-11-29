@@ -21,7 +21,7 @@ export class OpenDocument {
   constructor(
     private readonly owner: Component & { app: App; contentEl: HTMLElement },
     /** `sent` is true when a selection left because a turn carried it. */
-    private readonly changed: (state: OpenDocumentState, sent: boolean, animate: boolean) => void,
+    private readonly changed: (state: OpenDocumentState, how: { sent: boolean; animate: boolean }) => void,
   ) {
     this.scope = owner.contentEl;
     let frame: number | null = null;
@@ -40,7 +40,6 @@ export class OpenDocument {
     owner.registerEvent(workspace.on('active-leaf-change', schedule));
     owner.registerEvent(workspace.on('file-open', schedule));
     owner.registerEvent(workspace.on('layout-change', schedule));
-    this.refresh();
   }
 
   /** The document open in the editor, whether or not the turn carries it. */
@@ -154,8 +153,7 @@ export class OpenDocument {
         } : null,
         selection: selection ? { lines: lineCount(selection.text), source: selection.source } : null,
       },
-      sent,
-      animate,
+      { sent, animate },
     );
   }
 }

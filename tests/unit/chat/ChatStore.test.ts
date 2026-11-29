@@ -1,10 +1,10 @@
 import type { ChatFiles } from '@/chat/ChatStore';
 import { ChatStore, decodeChat, decodeSummaries } from '@/chat/ChatStore';
-import type { AgentTurn, ChatRecord, UserTurn } from '@/chat/ChatRecord';
-import { summarize } from '@/chat/ChatRecord';
+import type { AgentTurn, ChatId, ChatRecord, UserTurn } from '@/chat/ChatRecord';
+import { parseChatId, summarize } from '@/chat/ChatRecord';
 
-const A = '3f0c1b7e-5a44-4d0e-9c1a-2b6f8e7d9a10';
-const B = '9d2e4c68-1b73-4f25-8a0c-5e6d7f8091a2';
+const A = '3f0c1b7e-5a44-4d0e-9c1a-2b6f8e7d9a10' as ChatId;
+const B = '9d2e4c68-1b73-4f25-8a0c-5e6d7f8091a2' as ChatId;
 const ID = A;
 
 const user = (message: string, rest: Partial<UserTurn> = {}): UserTurn => ({ role: 'user', message, at: 1, ...rest });
@@ -18,7 +18,7 @@ class MemoryFiles implements ChatFiles {
   async remove(path: string) { this.files.delete(path); }
 }
 
-const chat = (id: string, updatedAt: number, message = ''): ChatRecord => ({
+const chat = (id: ChatId, updatedAt: number, message = ''): ChatRecord => ({
   id,
   agent: 'claude',
   sessionId: 's',
@@ -55,14 +55,10 @@ describe('ChatStore', () => {
     expect((await store.list()).map((c) => c.id)).toEqual([B, A]);
   });
 
-  it('never turns an id into a path outside its folder', async () => {
-    const files = new MemoryFiles();
-    files.files.set('data.json', JSON.stringify(chat(A, 1)));
-    const store = new ChatStore(files);
-
-    expect(await store.load('../data')).toBeNull();
-    await store.remove('../data');
-    expect(files.files.has('data.json')).toBe(true);
+  it('never turns an id into a path outside its folder', () => {
+    expect(parseChatId('../data')).toBeNull();
+    expect(parseChatId(`${A}/../data`)).toBeNull();
+    expect(parseChatId(A)).toBe(A);
   });
 
   it('answers null for a chat that is missing or corrupt', async () => {

@@ -36,7 +36,7 @@
   untrack(() =>
     host.watch((event) => {
       current = null;
-      if (!event) return;
+      if (event.state === 'resting') return;
       const at = steps.indexOf(event.step);
       if (event.state === 'playing') current = at;
       doneBefore = at;

@@ -11,7 +11,7 @@ import { ChatView } from '@/chat/obsidian/ChatView';
 import { playApprovalDemo } from '@/chat/obsidian/playApprovalDemo';
 import { Chat } from '@/chat/Chat';
 import { ChatDefaults } from '@/chat/ChatDefaults';
-import { type ChatRecord, newChat } from '@/chat/ChatRecord';
+import { type ChatId, type ChatRecord, newChat, newChatId } from '@/chat/ChatRecord';
 import { ChatStore } from '@/chat/ChatStore';
 import { VaultAttachments } from '@/attachments/obsidian/VaultAttachments';
 import type { VaultFileIndex } from '@/attachments/obsidian/VaultFileIndex';
@@ -221,7 +221,7 @@ describe('figure repair', () => {
     expect(panel().querySelector('.vicher-figure-error')).toBeNull();
     expect(panel().querySelector('.vicher-reply-footer')).not.toBeNull();
     expect(panel().querySelector('.is-waiting')).toBeNull();
-    expect(JSON.stringify(replies(await store.load(view.chatId!)))).toContain('fixed');
+    expect(JSON.stringify(replies(await store.load(view.chatId! as ChatId)))).toContain('fixed');
   });
 
   it('shows the footer of a reopened reply at once', async () => {
@@ -269,7 +269,7 @@ describe('permission relay', () => {
     expect(panel().querySelector('.vicher-approval-card')).toBeNull();
     expect(panel().textContent).toContain('Demo complete.');
     expect(sessions.every((session) => session.input.length === 0)).toBe(true);
-    expect(replies(await store.load(view.chatId!))[0]?.status).toBe('completed');
+    expect(replies(await store.load(view.chatId! as ChatId))[0]?.status).toBe('completed');
   });
 
   it.each(['stop', 'close'] as const)('cancels a pending approval demo on %s without opening the next card', async (action) => {
@@ -285,7 +285,7 @@ describe('permission relay', () => {
     stale.click(); await settle();
     expect(originalPanel.querySelector('.vicher-approval-card')).toBeNull();
     expect(originalPanel.textContent).not.toContain('Sample 2');
-    expect(replies(await store.load(id))[0]?.status).toBe('interrupted');
+    expect(replies(await store.load(id as ChatId))[0]?.status).toBe('interrupted');
   });
 
   it('keeps a pending card above its own composer across tab switches', async () => {
@@ -337,7 +337,7 @@ describe('permission relay', () => {
     await settle();
     expect(sessions).toHaveLength(2);
     expect(sessions[1]!.options).toMatchObject({ resume: 'session-0', permissionPolicy: 'bypass' });
-    expect((await store.load(view.chatId!))?.permissionPolicy).toBe('bypass');
+    expect((await store.load(view.chatId! as ChatId))?.permissionPolicy).toBe('bypass');
     await pick('Inherit');
     expect(sessions).toHaveLength(3);
     expect(sessions[2]!.options.permissionPolicy).toBe('inherit');
@@ -422,7 +422,7 @@ describe('concurrent chat tabs', () => {
     expect(view.hasChat(second)).toBe(false);
     expect(sessions[1]!.signal?.aborted).toBe(true);
     expect(sessions[1]!.close).toHaveBeenCalledTimes(1);
-    expect(replies(await store.load(second))[0]?.status).toBe('interrupted');
+    expect(replies(await store.load(second as ChatId))[0]?.status).toBe('interrupted');
     expect(create.disabled).toBe(false);
     expect(input().value).toBe('');
     select(0);
@@ -493,8 +493,8 @@ describe('concurrent chat tabs', () => {
     expect(signal?.aborted).toBe(true);
     expect(panel().querySelector('[aria-label="Send"]')).not.toBeNull();
     expect(input().value).toBe('Unsent draft');
-    expect((await store.load(id))?.sessionId).toBe(sessions[0]!.id);
-    expect(replies(await store.load(id))[1]?.status).toBe('interrupted');
+    expect((await store.load(id as ChatId))?.sessionId).toBe(sessions[0]!.id);
+    expect(replies(await store.load(id as ChatId))[1]?.status).toBe('interrupted');
   });
   it('cleans up a paste that finishes storing after its tab closes', async () => {
     const { start, view, input, vault, disk } = setup();
@@ -557,12 +557,12 @@ describe('concurrent chat tabs', () => {
     expect(panel().textContent).toContain('Second reply');
     expect(panel().textContent).not.toContain('First reply');
     expect(view.contentEl.querySelector('[role="tab"]')?.classList.contains('is-unread')).toBe(true);
-    expect(messages(await store.load(first))[0]?.message).toBe('Question one');
+    expect(messages(await store.load(first as ChatId))[0]?.message).toBe('Question one');
     select(0);
     expect(panel().textContent).toContain('First reply');
     expect(view.contentEl.querySelector('[role="tab"]')?.classList.contains('is-unread')).toBe(false);
     sessions[1]!.events.push({ type: 'done', status: 'completed' }); sessions[1]!.events.close(); await settle();
-    expect(messages(await store.load(second))[0]?.message).toBe('Question two');
+    expect(messages(await store.load(second as ChatId))[0]?.message).toBe('Question two');
   });
 
   it('does not autoplay highlights from a background chat', async () => {
@@ -574,7 +574,7 @@ describe('concurrent chat tabs', () => {
     sessions[0]!.events.push({ type: 'text', delta: '@Highlight("a long quote", "Look", "a.md")\n' });
     sessions[0]!.events.push({ type: 'done', status: 'completed' }); sessions[0]!.events.close(); await settle();
     expect(stage.show).not.toHaveBeenCalled();
-    expect(replies(await store.load(first))[0]?.parts).toContainEqual({ type: 'highlight', step: { path: 'a.md', quote: 'a long quote', comment: 'Look' } });
+    expect(replies(await store.load(first as ChatId))[0]?.parts).toContainEqual({ type: 'highlight', step: { path: 'a.md', quote: 'a long quote', comment: 'Look' } });
   });
 
   it('autoplays highlights from the selected chat', async () => {
@@ -614,13 +614,13 @@ describe('concurrent chat tabs', () => {
     await Promise.all([view.closeChat(id), view.openChat({ chatId: id })]);
     expect(view.chatId).toBe(id);
     expect(sessions.filter((session) => session.options.resume === sessions[0]!.id)).toHaveLength(1);
-    expect(replies(await store.load(id))[0]?.status).toBe('interrupted');
+    expect(replies(await store.load(id as ChatId))[0]?.status).toBe('interrupted');
   });
 
   it('keeps each restored chat model independent of new-chat defaults', async () => {
     const { start, view, defaults, sessions, store } = setup();
     await start();
-    const id = crypto.randomUUID();
+    const id = newChatId();
     await store.save({ id, agent: 'claude', title: 'Saved', updatedAt: 1, turns: [], choice: { model: 'saved-model', effort: 'medium' } });
     await defaults.setChoice('claude', { model: 'default-model' });
     await view.openChat({ chatId: id }); await settle();
@@ -653,7 +653,7 @@ describe('concurrent chat tabs', () => {
     expect(sessions[0]!.input.at(-1)).toContain(`<selection source="chat" chatId="${first}">\nAn explanation to quote.\n</selection>`);
     expect(panel().querySelector('.vicher-context-tray')!.textContent).not.toContain('selected');
     sessions[0]!.events.push({ type: 'done', status: 'completed' }); await settle();
-    expect(messages(await store.load(first))[1]?.quote).toMatchObject({ source: 'chat', path: first, text: 'An explanation to quote.' });
+    expect(messages(await store.load(first as ChatId))[1]?.quote).toMatchObject({ source: 'chat', path: first, text: 'An explanation to quote.' });
   });
 });
 

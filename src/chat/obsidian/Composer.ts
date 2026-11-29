@@ -8,7 +8,7 @@ import ContextMeter from '@/chat/view/ContextMeter.svelte';
 import PickerBar from '@/chat/view/PickerBar.svelte';
 import type { PickerHost } from '@/chat/view/PickerHost';
 import SendButton from '@/chat/view/SendButton.svelte';
-import SkillMenu, { filterSkills } from '@/chat/view/SkillMenu.svelte';
+import CompletionMenu, { filterSkills } from '@/chat/view/CompletionMenu.svelte';
 import { appendMessageText } from '@/chat/view/appendMessageText';
 import { skillTrigger } from '@/context/skillSyntax';
 import { OpenDocument } from '@/context/obsidian/OpenDocument';
@@ -47,8 +47,8 @@ export class Composer {
   private readonly chips: ReturnType<typeof AttachmentChips>;
   private attachments: ChatAttachment[] = [];
   private pendingStores = 0;
-  private skillMenu?: ReturnType<typeof SkillMenu<SkillOption>>;
-  private mentionMenu?: ReturnType<typeof SkillMenu<MentionFile>>;
+  private skillMenu?: ReturnType<typeof CompletionMenu<SkillOption>>;
+  private mentionMenu?: ReturnType<typeof CompletionMenu<MentionFile>>;
   private skillsForOpenMenu: Promise<SkillOption[]> | null = null;
   private streaming = false;
   private disposed = false;
@@ -60,7 +60,6 @@ export class Composer {
     private readonly chat: PickerHost & { readonly skillSyntax: SkillSyntax; skills(): Promise<SkillOption[]> },
   ) {
     const composer = (this.el = parent.createDiv({ cls: 'vicher-composer' }));
-    // The chips come first: the document reports its state as soon as it starts following the editor.
     this.contextChips = mount(ContextChips, {
       target: composer,
       props: {
@@ -70,7 +69,7 @@ export class Composer {
         },
       },
     });
-    this.document = new OpenDocument(owner, (state, sent, animate) => this.contextChips.set(state, sent ? 'sent' : 'dropped', animate));
+    this.document = new OpenDocument(owner, (state, { sent, animate }) => this.contextChips.set(state, sent ? 'sent' : 'dropped', animate));
     // The tray binds in an effect, and the attachment chips need it now.
     flushSync();
     this.chips = mount(AttachmentChips, { target: this.contextChips.trayEl(), props: { onRemove: (key) => this.removeChip(key) } });
@@ -319,7 +318,7 @@ export class Composer {
       this.closeSkillMenu();
       return;
     }
-    this.skillMenu ??= mount(SkillMenu<SkillOption>, { target: this.el, props: { onPick: (skill) => this.pickSkill(skill) } });
+    this.skillMenu ??= mount(CompletionMenu<SkillOption>, { target: this.el, props: { onPick: (skill) => this.pickSkill(skill) } });
     this.skillMenu.show(filterSkills(skills, trigger.query), trigger.query, syntax.prefix);
   }
 
@@ -338,7 +337,7 @@ export class Composer {
       this.mentionMenu?.hide();
       return;
     }
-    this.mentionMenu ??= mount(SkillMenu<MentionFile>, { target: this.el, props: { onPick: (file) => this.pickMention(file), label: 'Files' } });
+    this.mentionMenu ??= mount(CompletionMenu<MentionFile>, { target: this.el, props: { onPick: (file) => this.pickMention(file), label: 'Files' } });
     this.mentionMenu.show(this.host.mentions(trigger.query), trigger.query, '@');
   }
 

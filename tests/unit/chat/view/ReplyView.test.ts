@@ -44,7 +44,7 @@ function hostOf(): WalkthroughHost & { listeners: Array<(event: TourEvent) => vo
   };
 }
 
-type ReplyProps = Partial<{ markdown: MarkdownTarget; ask: (message: string) => boolean; live: boolean; handover: boolean }> & { walkthrough?: WalkthroughHost };
+type ReplyProps = Partial<{ markdown: MarkdownTarget; sendFigureMessage: (message: string) => boolean; streaming: boolean; continuesWorkingLine: boolean }> & { walkthrough?: WalkthroughHost };
 
 const advance = (ms: number): void => {
   vi.advanceTimersByTime(ms);
@@ -78,7 +78,7 @@ function replyOf(target: HTMLElement, { walkthrough = hostOf(), markdown: draw =
     }),
     end: drawn(view.finish),
     settle: drawn(view.settle),
-    failures: view.failures,
+    repairableFailures: view.repairableFailures,
     repair: view.repair,
     text: view.text,
     destroy: () => {
@@ -271,7 +271,7 @@ describe('ReplyView', () => {
   it('keeps a run that just ended active, so a call that follows at once joins it with no working line between', () => {
     vi.useFakeTimers();
     try {
-      reply = replyOf(el = document.createElement('div'), { walkthrough: host, live: true });
+      reply = replyOf(el = document.createElement('div'), { walkthrough: host, streaming: true });
       tool('a', 'Read', 'running');
       reply.thinking();
       expect(el.children).toHaveLength(1);
@@ -297,8 +297,8 @@ describe('ReplyView', () => {
   });
 
   it.each([
-    ['a live reply\'s working line eases in', { live: true }, true],
-    ['one that takes over a working line already on screen does not', { live: true, handover: true }, false],
+    ['a live reply\'s working line eases in', { streaming: true }, true],
+    ['one that takes over a working line already on screen does not', { streaming: true, continuesWorkingLine: true }, false],
     ['a saved reply draws at once', {}, false],
   ])('%s', (_name, props, entering) => {
     const target = document.createElement('div');
@@ -309,7 +309,7 @@ describe('ReplyView', () => {
   it('stops holding a run of calls when its chat closes', () => {
     vi.useFakeTimers();
     try {
-      reply = replyOf(el = document.createElement('div'), { live: true });
+      reply = replyOf(el = document.createElement('div'), { streaming: true });
       tool('a', 'Read', 'running');
       tool('a', 'Read', 'done');
       expect(vi.getTimerCount()).toBeGreaterThan(0);
@@ -324,7 +324,7 @@ describe('ReplyView', () => {
   it('keeps a run\'s "Used" line above the text that ends a long pause, not "Thought for"', () => {
     vi.useFakeTimers();
     try {
-      reply = replyOf(el = document.createElement('div'), { live: true });
+      reply = replyOf(el = document.createElement('div'), { streaming: true });
       tool('a', 'Read', 'running');
       tool('a', 'Read', 'done');
       advance(600);
@@ -355,7 +355,7 @@ describe('ReplyView', () => {
   it('adds no working line once a call that follows a held run has started', () => {
     vi.useFakeTimers();
     try {
-      reply = replyOf(el = document.createElement('div'), { live: true });
+      reply = replyOf(el = document.createElement('div'), { streaming: true });
       tool('a', 'Read', 'running');
       tool('a', 'Read', 'done');
       tool('b', 'Grep', 'running');
@@ -470,7 +470,7 @@ describe('ReplyView', () => {
   });
 
   it('draws the error card of a failed figure that settles after the reply has ended', async () => {
-    const live = replyOf(el = document.createElement('div'), { live: true });
+    const live = replyOf(el = document.createElement('div'), { streaming: true });
     live.appendText('```figure\n!Step 1: broken\n```');
     live.finish();
     await settle();
@@ -499,7 +499,7 @@ describe('ReplyView', () => {
   });
 
   it('holds a live reply\'s repairable failure behind its drawing card until the reply ends', async () => {
-    const live = replyOf(el = document.createElement('div'), { live: true });
+    const live = replyOf(el = document.createElement('div'), { streaming: true });
     live.appendText('```figure\n!Step 1: broken\n```\nMore ');
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
     await settle();
@@ -514,13 +514,13 @@ describe('ReplyView', () => {
     let live: ReturnType<typeof replyOf>;
 
     beforeEach(() => {
-      live = replyOf(el = document.createElement('div'), { live: true });
+      live = replyOf(el = document.createElement('div'), { streaming: true });
     });
 
     it('keeps the card and the footer back until settle', async () => {
       live.appendText(fence('!Step 1: broken'));
       live.end();
-      expect(await live.failures()).toEqual([{ ordinal: 0, error: 'Step 1: broken' }]);
+      expect(await live.repairableFailures()).toEqual([{ ordinal: 0, error: 'Step 1: broken' }]);
       flushSync();
       expect(el.querySelector('.vicher-reply-figure')!.classList.contains('is-drawing')).toBe(true);
       expect(el.querySelector('.vicher-figure-error')).toBeNull();
@@ -535,14 +535,14 @@ describe('ReplyView', () => {
       tool2('a');
       live.appendText(fence('!two'));
       live.end();
-      expect(await live.failures()).toEqual([{ ordinal: 1, error: 'one' }, { ordinal: 2, error: 'two' }]);
+      expect(await live.repairableFailures()).toEqual([{ ordinal: 1, error: 'one' }, { ordinal: 2, error: 'two' }]);
     });
 
     it('draws a fix in place, so nothing shows an error and Copy gives the corrected fence', async () => {
       const fixed = figure(node('fixed'));
       live.appendText(`Before\n\n${fence('!broken')}\n\nAfter`);
       live.end();
-      await live.failures();
+      await live.repairableFailures();
       expect(await live.repair(new Map([[0, fixed]]))).toEqual(new Map([[0, fixed]]));
       live.settle();
       await settle();
@@ -554,7 +554,7 @@ describe('ReplyView', () => {
     it('shows the second error and the second source for a fix that fails, and keeps the first fence', async () => {
       live.appendText(fence('!first'));
       live.end();
-      await live.failures();
+      await live.repairableFailures();
       expect(await live.repair(new Map([[0, '!second']]))).toEqual(new Map());
       expect(el.querySelector('.vicher-figure-error-message')?.textContent).toBe('second');
       expect(el.querySelector('.vicher-figure-error pre')?.textContent).toBe('!second');
@@ -567,7 +567,7 @@ describe('ReplyView', () => {
       const fixed = figure(node('fixed'));
       live.appendText(`${fence('!one')}\n\n${fence('!two')}`);
       live.end();
-      await live.failures();
+      await live.repairableFailures();
       await live.repair(new Map([[1, fixed]]));
       live.settle();
       await settle();
@@ -607,8 +607,8 @@ describe('ReplyView', () => {
     const asked: Array<[string, boolean | undefined]> = [];
     reply = replyOf(el = document.createElement('div'), {
       markdown: {
-        render: async (_target: HTMLElement, text: string, options?: { diagrams?: boolean }) => {
-          asked.push([text.split('\n')[0]!, options?.diagrams]);
+        render: async (_target: HTMLElement, text: string, options?: { drawMermaid?: boolean }) => {
+          asked.push([text.split('\n')[0]!, options?.drawMermaid]);
         },
         release: () => undefined,
         renderMath: () => document.createElement('span'),
@@ -825,7 +825,7 @@ describe('ReplyView', () => {
       expect(rows().map((row) => row.classList.contains('is-current'))).toEqual([true, false]);
       tell({ step: second, state: 'missed' });
       expect(rows().map((row) => [row.classList.contains('is-current'), row.classList.contains('is-missed')])).toEqual([[false, false], [false, true]]);
-      tell(null);
+      tell({ state: 'resting' });
       expect(rows().some((row) => row.classList.contains('is-current'))).toBe(false);
     });
 
@@ -841,7 +841,7 @@ describe('ReplyView', () => {
       expect(seen()).toEqual([true, true, false]);
       tell({ step: b, state: 'playing' });
       expect(seen()).toEqual([true, false, false]);
-      tell(null);
+      tell({ state: 'resting' });
       expect(seen()).toEqual([true, false, false]);
     });
 
@@ -925,7 +925,7 @@ describe('ReplyView', () => {
 
     function answer(accept: (message: string) => boolean) {
       const quizEl = document.createElement('div');
-      const quizReply = replyOf(quizEl, { ask: (message) => accept(message) });
+      const quizReply = replyOf(quizEl, { sendFigureMessage: (message) => accept(message) });
       quizReply.appendText(QUIZ);
       quizReply.finish();
       return quizEl;

@@ -2,13 +2,13 @@ import type { App } from 'obsidian';
 import { Modal, Notice } from 'obsidian';
 import { mount, unmount } from 'svelte';
 
-import type { ChatSummary } from '@/chat/ChatRecord';
+import type { ChatId, ChatSummary } from '@/chat/ChatRecord';
 import ChatPickerList from '@/chat/view/ChatPickerList.svelte';
 import { messageOf } from '@/shared/messageOf';
 
 export interface ChatPickerActions {
-  open(chatId: string): void;
-  remove(chatId: string): Promise<void>;
+  open(chatId: ChatId): void;
+  deleteChat(chatId: ChatId): Promise<void>;
 }
 
 export class ChatPicker extends Modal {
@@ -32,17 +32,17 @@ export class ChatPicker extends Modal {
       props: {
         chats: this.chats,
         host: {
-          open: (chatId: string) => {
+          open: (chatId: ChatId) => {
             this.close();
             this.actions.open(chatId);
           },
-          remove: async (chatId: string) => {
+          deleteChat: async (chatId: ChatId) => {
             try {
-              await this.actions.remove(chatId);
-              return true;
+              await this.actions.deleteChat(chatId);
+              return 'deleted';
             } catch (error) {
               new Notice(`Could not delete the chat: ${messageOf(error)}`);
-              return false;
+              return 'failed';
             }
           },
           close: () => this.close(),

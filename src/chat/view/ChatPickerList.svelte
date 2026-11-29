@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { cubicInOut } from 'svelte/easing';
+  import type { ChatId } from '@/chat/ChatRecord';
   import { ms } from '@/shared/view/motion';
 
   const PAGE = 50;
@@ -7,9 +8,9 @@
   const INSTRUCTIONS = [['↑↓', 'to navigate'], ['↵', 'to open'], ['esc', 'to dismiss']];
 
   interface ChatPickerListHost {
-    open(chatId: string): void;
-    /** Whether the chat was deleted; the host reports a failure itself. */
-    remove(chatId: string): Promise<boolean>;
+    open(chatId: ChatId): void;
+    /** The host reports a failure itself. */
+    deleteChat(chatId: ChatId): Promise<'deleted' | 'failed'>;
     close(): void;
   }
 
@@ -41,8 +42,8 @@
   let query = $state('');
   let renderedRowCount = $state(PAGE);
   let active = $state(0);
-  let confirmingDeleteId = $state<string | null>(null);
-  let deleting = $state<string | null>(null);
+  let confirmingDeleteId = $state<ChatId | null>(null);
+  let deleting = $state<ChatId | null>(null);
   let foldDeletedRows = $state(false);
   let input: HTMLInputElement;
   let list: HTMLElement;
@@ -106,10 +107,9 @@
     }
   }
 
-  async function remove(id: string): Promise<void> {
+  async function deleteChat(id: ChatId): Promise<void> {
     deleting = id;
-    const removed = await host.remove(id);
-    if (removed) {
+    if (await host.deleteChat(id) === 'deleted') {
       foldDeletedRows = true;
       chats = chats.filter((chat) => chat.id !== id);
       await tick();
@@ -171,7 +171,7 @@
         {#if confirmingDeleteId === chat.id}
           <div class="vicher-chat-confirm-text">Delete “{title}”?</div>
           <div class="vicher-chat-confirm">
-            <button type="button" class="mod-warning" disabled={deleting === chat.id} onclick={() => void remove(chat.id)}>Delete</button>
+            <button type="button" class="mod-warning" disabled={deleting === chat.id} onclick={() => void deleteChat(chat.id)}>Delete</button>
             <button type="button" disabled={deleting === chat.id} onclick={() => (confirmingDeleteId = null)}>Cancel</button>
           </div>
         {:else}

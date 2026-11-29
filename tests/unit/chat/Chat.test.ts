@@ -3,7 +3,7 @@ import type { AgentAdapter, AgentEvent, AgentMessage, AgentSession, AgentSession
 import type { ChatContext } from '@/context/ChatContext';
 import { ChatDefaults } from '@/chat/ChatDefaults';
 import { Chat, type ChatEvents, type ChatView } from '@/chat/Chat';
-import type { ChatRecord } from '@/chat/ChatRecord';
+import type { ChatId, ChatRecord } from '@/chat/ChatRecord';
 import { ChatStore } from '@/chat/ChatStore';
 
 interface FakeSession extends AgentSession {
@@ -16,7 +16,7 @@ interface FakeSession extends AgentSession {
   close: Mock;
 }
 
-const ID = '00000000-0000-4000-8000-000000000001';
+const ID = '00000000-0000-4000-8000-000000000001' as ChatId;
 const option = (id: string, name: string): ModelOption => ({ id, name }) as ModelOption;
 const settle = async (): Promise<void> => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 
@@ -83,7 +83,7 @@ function recordingView(): ChatView & { calls: string[] } {
       calls.push(`end:${turn.status}:${index}`);
       if (!repairing) calls.push('settle');
     },
-    failures: async () => [],
+    repairableFailures: async () => [],
     repair: async (fixes) => fixes,
     settle: () => calls.push('settle'),
     background: (tasks) => calls.push(`background:${tasks.length}`),
@@ -372,7 +372,7 @@ describe('Chat', () => {
   it('moves to another agent without the old conversation', async () => {
     const { chat, sessions, events } = setup({ sessionId: 'old' });
     chat.open(); await settle();
-    await chat.choose('codex', {});
+    await chat.switchAgentAndChoose('codex', {});
     expect(chat.agent).toBe('codex');
     expect(chat.record).toMatchObject({ agent: 'codex', sessionId: undefined });
     expect(events.switched).toHaveBeenCalledTimes(1);
@@ -385,7 +385,7 @@ describe('Chat', () => {
     chat.open(); await settle();
     const sending = chat.send(context);
     await settle();
-    const switching = chat.choose('codex', {});
+    const switching = chat.switchAgentAndChoose('codex', {});
     await settle();
     expect(chat.agent).toBe('claude');
     answer('Because.', sessions[0]); await sending; await switching;
@@ -396,20 +396,20 @@ describe('Chat', () => {
     const turns = [{ role: 'user' as const, message: 'q', at: 1 }];
     const kept = setup({ sessionId: 'old', turns });
     kept.chat.open(); await settle();
-    await kept.chat.choose('codex', {});
+    await kept.chat.switchAgentAndChoose('codex', {});
     expect(await kept.store.load(ID)).toMatchObject({ agent: 'codex', sessionId: undefined, choice: {} });
 
     const empty = setup();
     empty.chat.open(); await settle();
     const save = vi.spyOn(empty.store, 'save');
-    await empty.chat.choose('codex', {});
+    await empty.chat.switchAgentAndChoose('codex', {});
     expect(save).not.toHaveBeenCalled();
   });
 
   it('saves a model choice of a chat with turns', async () => {
     const { chat, store } = setup({ turns: [{ role: 'user', message: 'q', at: 1 }] });
     chat.open(); await settle();
-    await chat.choose('claude', { model: 'opus' });
+    await chat.switchAgentAndChoose('claude', { model: 'opus' });
     expect((await store.load(ID))?.choice).toEqual({ model: 'opus' });
   });
 
@@ -430,7 +430,7 @@ describe('Chat', () => {
   it('applies a model choice to the open session when the agent stays', async () => {
     const { chat, sessions, events } = setup();
     chat.open(); await settle();
-    await chat.choose('claude', { model: 'opus' });
+    await chat.switchAgentAndChoose('claude', { model: 'opus' });
     expect(sessions).toHaveLength(1);
     expect(sessions[0]!.setModel).toHaveBeenCalledWith('opus', undefined);
     expect(chat.choice('claude')).toEqual({ model: 'opus' });
@@ -484,7 +484,7 @@ describe('Chat', () => {
       let list!: (options: ModelOption[]) => void;
       const { chat } = setup({ choice: { model: 'sonnet-4', name: 'Sonnet' } }, undefined, new Promise((resolve) => { list = resolve; }));
       chat.open(); await settle();
-      await chat.choose('claude', { model: 'sonnet-4', name: 'Sonnet', effort: 'high' });
+      await chat.switchAgentAndChoose('claude', { model: 'sonnet-4', name: 'Sonnet', effort: 'high' });
       list(models); await settle();
       expect(chat.choice('claude')).toEqual({ model: 'sonnet-4', name: 'Sonnet', effort: 'high' });
     });
@@ -503,7 +503,7 @@ describe('figure repair', () => {
     const harness = setup();
     const { chat, session } = harness;
     const view = recordingView();
-    view.failures = async () => failed;
+    view.repairableFailures = async () => failed;
     chat.attach(view);
     chat.open(); await settle();
     const sending = chat.send(context);
@@ -585,7 +585,7 @@ describe('figure repair', () => {
     await settle();
     expect(session().sent).toHaveLength(3);
     expect(session().sent[2]!.text).toContain('Next');
-    view.failures = async () => [];
+    view.repairableFailures = async () => [];
     session().emit({ type: 'user', id: session().sent[2]!.id }, { type: 'text', delta: 'Sure.' }, { type: 'done', status: 'completed' });
     await next;
     expect(roles(chat)).toEqual(['user:Why is the sky blue?', 'agent:completed', 'user:Next', 'agent:completed']);
@@ -601,7 +601,7 @@ describe('figure repair', () => {
     it('with a message with the CLI', async () => {
       const { chat, session } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       chat.attach(view);
       chat.open(); await settle();
       void chat.send(context);
@@ -618,7 +618,7 @@ describe('figure repair', () => {
     it('with a background task running', async () => {
       const { chat, session } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       chat.attach(view);
       chat.open(); await settle();
       void chat.send(context);
@@ -632,7 +632,7 @@ describe('figure repair', () => {
     it('after a reply that continues a steered one', async () => {
       const { chat, session } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       chat.attach(view);
       chat.open(); await settle();
       void chat.send(context);
@@ -660,7 +660,7 @@ describe('figure repair', () => {
     it('on a played session', async () => {
       const { chat, session, sessions } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       chat.attach(view);
       chat.open(); await settle();
       const played = fakeSession('played', session().options);
@@ -679,7 +679,7 @@ describe('figure repair', () => {
       const { chat, session } = setup();
       const view = recordingView();
       let release!: (failed: typeof failure[]) => void;
-      view.failures = () => new Promise((resolve) => { release = resolve; });
+      view.repairableFailures = () => new Promise((resolve) => { release = resolve; });
       chat.attach(view);
       chat.open(); await settle();
       void chat.send(context);
@@ -765,7 +765,7 @@ describe('figure repair', () => {
   it('ends with no fix when the send throws', async () => {
     const { chat, session } = setup();
     const view = recordingView();
-    view.failures = async () => [failure];
+    view.repairableFailures = async () => [failure];
     chat.attach(view);
     chat.open(); await settle();
     void chat.send(context);
@@ -827,7 +827,7 @@ describe('figure repair', () => {
       const harness = setup();
       const view = recordingView();
       let release!: (failed: typeof failure[]) => void;
-      view.failures = () => new Promise((resolve) => { release = resolve; });
+      view.repairableFailures = () => new Promise((resolve) => { release = resolve; });
       const detach = harness.chat.attach(view);
       harness.chat.open(); await settle();
       void harness.chat.send(context).catch(() => undefined);
@@ -877,7 +877,7 @@ describe('figure repair', () => {
     it('saves no fix when the view goes during the hidden turn', async () => {
       const { chat, session } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       const detach = chat.attach(view);
       chat.open(); await settle();
       void chat.send(context);
@@ -895,7 +895,7 @@ describe('figure repair', () => {
     it('saves no fix when the view goes during the draw', async () => {
       const { chat, session } = setup();
       const view = recordingView();
-      view.failures = async () => [failure];
+      view.repairableFailures = async () => [failure];
       let release!: (drawn: ReadonlyMap<number, string>) => void;
       view.repair = () => new Promise((resolve) => { release = resolve; });
       const detach = chat.attach(view);

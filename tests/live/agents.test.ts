@@ -17,7 +17,7 @@ import { readTexts, turnFiles } from '../../src/context/ChatAttachment';
 import { findQuote } from '../../src/tour/locateQuote';
 import { Chat, type ChatView } from '../../src/chat/Chat';
 import { ChatDefaults } from '../../src/chat/ChatDefaults';
-import { newChat } from '../../src/chat/ChatRecord';
+import { newChat, newChatId } from '../../src/chat/ChatRecord';
 import { ChatStore } from '../../src/chat/ChatStore';
 import type { FigureFailure } from '../../src/chat/figureRepair';
 import type { ChatContext } from '../../src/context/ChatContext';
@@ -115,7 +115,7 @@ function liveChat(agent: AgentAdapter, model: string): Chat {
     remove: async (name) => { disk.delete(name); },
   });
   const noop = (): void => undefined;
-  const chat = new Chat(newChat(randomUUID(), agent.id), {
+  const chat = new Chat(newChat(newChatId(), agent.id), {
     defaults: new ChatDefaults({ agent: agent.id, choices: { [agent.id]: { model, effort: 'low' } } }, async () => undefined),
     agents: adapters,
     models: { claude: Promise.resolve([]), codex: Promise.resolve([]) },
@@ -136,7 +136,7 @@ function repairingView(onFailures?: () => void) {
     agentEnd: noop, settle: noop, background: noop,
     approve: async () => false,
     ask: async () => undefined,
-    failures: async () => {
+    repairableFailures: async () => {
       const held = failures;
       failures = [];
       onFailures?.();

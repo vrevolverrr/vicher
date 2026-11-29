@@ -1,10 +1,10 @@
-import type { ChatSummary } from '@/chat/ChatRecord';
+import type { ChatId, ChatSummary } from '@/chat/ChatRecord';
 import { formatWhen, groupByDay, searchChats } from '@/chat/view/chatList';
 
 const at = (day: number, hour = 12) => new Date(2026, 9, day, hour).getTime();
 const NOW = at(24, 15);
 
-const chat = (id: string, title: string, text = '', updatedAt = NOW): ChatSummary => ({ id, agent: 'claude', title, updatedAt, text });
+const chat = (id: string, title: string, text = '', updatedAt = NOW): ChatSummary => ({ id: id as ChatId, agent: 'claude', title, updatedAt, text });
 
 describe('searchChats', () => {
   const chats = [

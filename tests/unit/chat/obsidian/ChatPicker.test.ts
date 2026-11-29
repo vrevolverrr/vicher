@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import type { ChatSummary } from '@/chat/ChatRecord';
+import type { ChatId, ChatSummary } from '@/chat/ChatRecord';
 import type { ChatPickerActions } from '@/chat/obsidian/ChatPicker';
 import { ChatPicker } from '@/chat/obsidian/ChatPicker';
 import { Notice } from 'obsidian';
@@ -29,7 +29,7 @@ HTMLElement.prototype.scrollIntoView = vi.fn();
 
 function chats(count: number, text = ''): ChatSummary[] {
   return Array.from({ length: count }, (_, i) => ({
-    id: `id-${i}`,
+    id: `id-${i}` as ChatId,
     agent: 'claude' as const,
     title: `Chat ${i}`,
     updatedAt: Date.now() - i * 5 * HOUR,
@@ -39,7 +39,7 @@ function chats(count: number, text = ''): ChatSummary[] {
 
 /** Svelte adds pointer listeners a microtask after it mounts. */
 async function open(list: ChatSummary[], actions: Partial<ChatPickerActions> = {}) {
-  const full: ChatPickerActions = { open: vi.fn(), remove: vi.fn(async () => undefined), ...actions };
+  const full: ChatPickerActions = { open: vi.fn(), deleteChat: vi.fn(async () => undefined), ...actions };
   const picker = new ChatPicker({} as never, list, full);
   picker.onOpen();
   const el = picker.modalEl;
@@ -219,12 +219,12 @@ describe('ChatPicker', () => {
     view.listEl.querySelector<HTMLElement>('.vicher-chat-delete')!.click();
     flushSync();
     expect(view.listEl.querySelector('.vicher-chat-confirm-text')?.textContent).toBe('Delete “Chat 0”?');
-    expect(view.actions.remove).not.toHaveBeenCalled();
+    expect(view.actions.deleteChat).not.toHaveBeenCalled();
 
     view.listEl.querySelector<HTMLElement>('.is-confirming .mod-warning')!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(view.actions.remove).toHaveBeenCalledWith('id-0');
+    expect(view.actions.deleteChat).toHaveBeenCalledWith('id-0');
     expect(view.titles()[0]).toBe('Chat 1');
     expect(view.rows()).toBe(100);
     expect(view.listEl.querySelector('.is-confirming')).toBeNull();
@@ -232,7 +232,7 @@ describe('ChatPicker', () => {
 
   it('disables the buttons of the row while it is deleted', async () => {
     let finish!: () => void;
-    const view = await open(chats(3), { remove: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
+    const view = await open(chats(3), { deleteChat: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
     view.listEl.querySelector<HTMLElement>('.vicher-chat-delete')!.click();
     flushSync();
     view.listEl.querySelector<HTMLElement>('.is-confirming .mod-warning')!.click();
@@ -248,7 +248,7 @@ describe('ChatPicker', () => {
   });
 
   it('keeps the chat and the row, and says why, when the delete fails', async () => {
-    const view = await open(chats(3), { remove: vi.fn(async () => Promise.reject(new Error('locked'))) });
+    const view = await open(chats(3), { deleteChat: vi.fn(async () => Promise.reject(new Error('locked'))) });
 
     view.listEl.querySelector<HTMLElement>('.vicher-chat-delete')!.click();
     flushSync();
@@ -302,9 +302,9 @@ describe('ChatPicker', () => {
 
     it('folds the row away over a short time, and its heading with it only when it was the last under it', async () => {
       const list = [
-        { id: 'a', agent: 'claude' as const, title: 'Today A', updatedAt: Date.now() - HOUR, text: '' },
-        { id: 'b', agent: 'claude' as const, title: 'Today B', updatedAt: Date.now() - 2 * HOUR, text: '' },
-        { id: 'c', agent: 'claude' as const, title: 'Old C', updatedAt: Date.now() - 30 * 24 * HOUR, text: '' },
+        { id: 'a' as ChatId, agent: 'claude' as const, title: 'Today A', updatedAt: Date.now() - HOUR, text: '' },
+        { id: 'b' as ChatId, agent: 'claude' as const, title: 'Today B', updatedAt: Date.now() - 2 * HOUR, text: '' },
+        { id: 'c' as ChatId, agent: 'claude' as const, title: 'Old C', updatedAt: Date.now() - 30 * 24 * HOUR, text: '' },
       ];
       const view = await open(list);
 

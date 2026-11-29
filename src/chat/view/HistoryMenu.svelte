@@ -7,8 +7,7 @@
     chats(): Promise<ChatSummary[]>;
     /** Open chats in the same order as the numbered buttons, including unsaved ones. */
     tabs(): readonly ChatTab[];
-    /** The id of the chat in this tab. */
-    current(): string | undefined;
+    currentChatId(): string | undefined;
     open(chatId: string): void;
     showAll(): void;
   }
@@ -32,7 +31,7 @@
   let anchor = $state<HTMLButtonElement>();
   let menu: HTMLElement | undefined;
   let open = $state(false);
-  let listing = $state<{ chats: ChatSummary[]; error: string; tabs: readonly ChatTab[]; current: string | undefined }>();
+  let listing = $state<{ chats: ChatSummary[]; error: string; tabs: readonly ChatTab[]; currentChatId: string | undefined }>();
   const recent = $derived(listing?.chats.filter((chat) => !listing!.tabs.some((tab) => tab.id === chat.id)).slice(0, RECENT) ?? []);
   let closing: number | undefined;
   let generation = 0;
@@ -66,7 +65,7 @@
       error = `Could not load recent chats: ${messageOf(cause)}`;
     }
     if (at !== generation) return;
-    listing = { chats, error, tabs: host.tabs(), current: host.current() };
+    listing = { chats, error, tabs: host.tabs(), currentChatId: host.currentChatId() };
   }
 
   $effect(() => {
@@ -106,11 +105,8 @@
     const rect = anchor.getBoundingClientRect();
     el.style.top = `${rect.bottom + GAP}px`;
     el.style.right = `${anchor.ownerDocument.documentElement.clientWidth - rect.right}px`;
-    // jsdom has no popover API, so showPopover would throw.
-    if ('showPopover' in el) {
-      el.popover = 'manual';
-      el.showPopover();
-    }
+    el.popover = 'manual';
+    el.showPopover();
     menu = el;
     return () => {
       if (menu === el) menu = undefined;
@@ -125,13 +121,13 @@
   };
 </script>
 
-{#snippet row(chat: Pick<ChatSummary, 'id' | 'title' | 'agent'>, number?: number, status?: string, when?: string)}
+{#snippet row(chat: Pick<ChatTab, 'id' | 'title' | 'agent'>, number?: number, status?: string, when?: string)}
   <button
     type="button"
     class="vicher-menu-item vicher-history-row"
     role="menuitem"
     title={chat.title || 'New chat'}
-    aria-current={chat.id === listing?.current ? 'true' : undefined}
+    aria-current={chat.id === listing?.currentChatId ? 'true' : undefined}
     onclick={pick(() => host.open(chat.id))}
   >
     {#if number !== undefined}<span class="vicher-history-number">{number}</span>{/if}

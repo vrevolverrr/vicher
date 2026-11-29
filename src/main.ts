@@ -4,7 +4,7 @@ import { AGENT_IDS, createAgents, PROVIDERS, releaseAgents } from '@/agents/prov
 import type { AgentAdapter, AgentId, AuthState, ModelOption } from '@/agents/types';
 import { Chat, type ChatEvents } from '@/chat/Chat';
 import { ChatDefaults } from '@/chat/ChatDefaults';
-import { type ChatRecord, newChat } from '@/chat/ChatRecord';
+import { type ChatId, type ChatRecord, newChat } from '@/chat/ChatRecord';
 import { ChatPicker } from '@/chat/obsidian/ChatPicker';
 import { ChatStore } from '@/chat/ChatStore';
 import { VicherSettingTab, obsidianUserEnv } from '@/settings/obsidian/VicherSettingTab';
@@ -112,7 +112,7 @@ export default class VicherPlugin extends Plugin {
     return Object.fromEntries(AGENT_IDS.map((id) => [id, models(id)])) as Record<AgentId, Promise<ModelOption[]>>;
   }
 
-  createChat(id: string, saved: ChatRecord | null, events: ChatEvents): Chat {
+  createChat(id: ChatId, saved: ChatRecord | null, events: ChatEvents): Chat {
     const vault = this.app.vault.adapter;
     return new Chat(saved ?? newChat(id, this.defaults.agent), {
       defaults: this.defaults, agents: this.agents, models: this.models, store: this.chats,
@@ -153,11 +153,11 @@ export default class VicherPlugin extends Plugin {
     }
     new ChatPicker(this.app, chats, {
       open: (chatId) => void this.openChat({ chatId }),
-      remove: (chatId) => this.deleteChat(chatId),
+      deleteChat: (chatId) => this.deleteChat(chatId),
     }).open();
   }
 
-  private async deleteChat(chatId: string): Promise<void> {
+  private async deleteChat(chatId: ChatId): Promise<void> {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT)) {
       await leaf.loadIfDeferred();
       if (leaf.view instanceof ChatView) await leaf.view.closeChat(chatId);

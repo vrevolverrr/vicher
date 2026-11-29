@@ -1,8 +1,8 @@
 import { isPermissionPolicy } from '@/agents/types';
 import { isAgentId } from '@/agents/providers';
 import { decodeChoice } from '@/chat/ChatDefaults';
-import type { AgentTurn, ChatRecord, ChatSummary, ChatTurn, ReplyPart, TourStep, UserTurn } from '@/chat/ChatRecord';
-import { summarize } from '@/chat/ChatRecord';
+import type { AgentTurn, ChatId, ChatRecord, ChatSummary, ChatTurn, ReplyPart, TourStep, UserTurn } from '@/chat/ChatRecord';
+import { parseChatId, summarize } from '@/chat/ChatRecord';
 import { SerialQueue } from '@/chat/SerialQueue';
 import type { NoteQuote } from '@/context/NoteContext';
 import { type ChatAttachment, isImageMediaType } from '@/context/ChatAttachment';
@@ -15,9 +15,6 @@ export interface ChatFiles {
   remove(name: string): Promise<void>;
 }
 
-/** Ids name files, so only the ones this module makes are valid. */
-export const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 const INDEX = 'index.json';
 
 /**
@@ -25,15 +22,14 @@ const INDEX = 'index.json';
  * The chat files are the truth: `list` reconciles the index with the folder, reading only the files the index lacks.
  */
 export class ChatStore {
-  private index: Map<string, ChatSummary> | null = null;
-  private readonly tombstones = new Set<string>();
+  private index: Map<ChatId, ChatSummary> | null = null;
+  private readonly tombstones = new Set<ChatId>();
   private readonly queue = new SerialQueue();
 
   constructor(private readonly files: ChatFiles) {}
 
   /** The stored chat, or null when there is none or the file is not one this store wrote. */
-  async load(id: string): Promise<ChatRecord | null> {
-    if (!CHAT_ID.test(id)) return null;
+  async load(id: ChatId): Promise<ChatRecord | null> {
     const text = await this.files.read(this.path(id));
     return text === null ? null : parse(text, decodeChat);
   }
@@ -48,8 +44,7 @@ export class ChatStore {
     });
   }
 
-  async remove(id: string): Promise<void> {
-    if (!CHAT_ID.test(id)) return;
+  async remove(id: ChatId): Promise<void> {
     await this.queue.run(async () => {
       await this.files.remove(this.path(id));
       this.tombstones.add(id);
@@ -82,7 +77,7 @@ export class ChatStore {
     });
   }
 
-  private async readIndex(): Promise<Map<string, ChatSummary>> {
+  private async readIndex(): Promise<Map<ChatId, ChatSummary>> {
     if (!this.index) {
       const text = await this.files.read(INDEX);
       const summaries = (text === null ? null : parse(text, decodeSummaries)) ?? [];
@@ -91,17 +86,17 @@ export class ChatStore {
     return this.index;
   }
 
-  private async writeIndex(index: Map<string, ChatSummary>): Promise<void> {
+  private async writeIndex(index: Map<ChatId, ChatSummary>): Promise<void> {
     await this.files.write(INDEX, JSON.stringify([...index.values()]));
   }
 
   /** The id of every chat file in the folder, readable or not. */
-  async chatIds(): Promise<string[]> {
+  async chatIds(): Promise<ChatId[]> {
     const names = await this.files.list();
-    return names.map((name) => name.replace(/\.json$/, '')).filter((id) => CHAT_ID.test(id));
+    return names.flatMap((name) => parseChatId(name.replace(/\.json$/, '')) ?? []);
   }
 
-  private path(id: string): string {
+  private path(id: ChatId): string {
     return `${id}.json`;
   }
 }
@@ -120,8 +115,9 @@ export function decodeSummaries(value: unknown): ChatSummary[] | null {
   const summaries: ChatSummary[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) return null;
-    const { id, agent, title, updatedAt, text } = entry;
-    if (typeof id !== 'string' || !CHAT_ID.test(id)) return null;
+    const { agent, title, updatedAt, text } = entry;
+    const id = parseChatId(entry.id);
+    if (!id) return null;
     if (!isAgentId(agent)) return null;
     if (typeof title !== 'string' || typeof updatedAt !== 'number' || typeof text !== 'string') return null;
     summaries.push({ id, agent, title, updatedAt, text });
@@ -132,10 +128,11 @@ export function decodeSummaries(value: unknown): ChatSummary[] | null {
 /** Reads a stored chat, or null when any field is not what this module writes. */
 export function decodeChat(value: unknown): ChatRecord | null {
   if (!isRecord(value)) return null;
-  const { id, agent, sessionId, title, updatedAt, turns, choice } = value;
+  const { agent, sessionId, title, updatedAt, turns, choice } = value;
   const permissionPolicy = value.permissionPolicy;
   if (permissionPolicy !== undefined && !isPermissionPolicy(permissionPolicy)) return null;
-  if (typeof id !== 'string' || !CHAT_ID.test(id)) return null;
+  const id = parseChatId(value.id);
+  if (!id) return null;
   if (!isAgentId(agent)) return null;
   if (sessionId !== undefined && typeof sessionId !== 'string') return null;
   const modelChoice = choice === undefined ? undefined : decodeChoice(choice);

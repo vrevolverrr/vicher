@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -8,7 +7,7 @@ import { createAgents } from '@/agents/providers';
 import type { AgentId } from '@/agents/types';
 import { Chat } from '@/chat/Chat';
 import { ChatDefaults } from '@/chat/ChatDefaults';
-import { type AgentTurn, newChat } from '@/chat/ChatRecord';
+import { type AgentTurn, newChat, newChatId } from '@/chat/ChatRecord';
 import { ChatStore } from '@/chat/ChatStore';
 import { messageOf } from '@/shared/messageOf';
 
@@ -67,7 +66,7 @@ export function vicherProvider(agent: AgentId, model?: string): ApiProvider {
           remove: async (name) => { disk.delete(name); },
         });
         const notices: string[] = [];
-        const chat = new Chat(newChat(randomUUID(), agent), {
+        const chat = new Chat(newChat(newChatId(), agent), {
           defaults: new ChatDefaults({ agent, choices: { [agent]: model ? { model } : {} } }, async () => undefined),
           agents,
           models: { claude: Promise.resolve([]), codex: Promise.resolve([]) },

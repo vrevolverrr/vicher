@@ -55,7 +55,7 @@ describe('PickerBar', () => {
       get permissionPolicy() { return policy; },
       models: async (id) => MODELS[id],
       choice: (id) => choices[id] ?? {},
-      choose: async (id, choice) => { chosen.push([id, choice]); },
+      switchAgentAndChoose: async (id, choice) => { chosen.push([id, choice]); },
       choosePermission: async (next) => { policy = next; },
     };
   });

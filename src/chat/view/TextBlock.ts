@@ -7,9 +7,8 @@ import { figureSandbox } from '@/renderer/figure/view/FigureSandbox';
 import { type FigureHost, FigureView } from '@/renderer/figure/view/FigureView';
 import { canAnimate, ease } from '@/shared/view/motion';
 
-/** `diagrams` also draws the Mermaid fences. */
 export interface MarkdownTarget {
-  render(el: HTMLElement, markdown: string, options?: { diagrams?: boolean }): Promise<void>;
+  render(el: HTMLElement, markdown: string, options?: { drawMermaid?: boolean }): Promise<void>;
   release(container?: HTMLElement): void;
   renderMath(tex: string, display: boolean): HTMLElement;
   finishRenderMath(): Promise<void>;
@@ -207,7 +206,7 @@ export class TextBlock {
     part.drawn = true;
     const target = part.el.createDiv({ cls: 'vicher-diagram' });
     const fence = fenceFor(source);
-    void this.markdown.render(target, `${fence}mermaid\n${source}\n${fence}`, { diagrams: true }).finally(() => reveal(part.el));
+    void this.markdown.render(target, `${fence}mermaid\n${source}\n${fence}`, { drawMermaid: true }).finally(() => reveal(part.el));
   }
 
   private createPart(segment: ReplySegment, ordinal: number): Part {
@@ -222,7 +221,7 @@ export class TextBlock {
     if (ordinal >= LIMITS.figuresPerReply) return { kind: 'figure', el, drawn: false, ordinal };
     figureSandbox.warm();
     const host: FigureHost = {
-      renderMarkdown: (target, markdown) => this.markdown.render(target, markdown, { diagrams: false }),
+      renderMarkdown: (target, markdown) => this.markdown.render(target, markdown, { drawMermaid: false }),
       renderMath: (tex, display) => this.markdown.renderMath(tex, display),
       finishRenderMath: () => this.markdown.finishRenderMath(),
       send: this.figures.send,

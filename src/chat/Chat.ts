@@ -51,8 +51,8 @@ export interface ChatView {
   ask(questions: readonly AgentQuestion[], signal: AbortSignal): Promise<QuestionAnswers | undefined>;
   /** The agent turn ended; `index` is its place in the record. With `repairing`, the reply stays open to the three calls below until `settle`. */
   agentEnd(turn: AgentTurn, index: number, repairing: boolean): void;
-  /** Waits for every figure of the reply that just ended, and returns those a repair may fix, in order. */
-  failures(): Promise<FigureFailure[]>;
+  /** Waits for every figure of the reply that just ended; lists them in figure order. */
+  repairableFailures(): Promise<FigureFailure[]>;
   /** Draws `fixes` in that reply, showing the error card of any that fails, and returns those that drew. */
   repair(fixes: ReadonlyMap<number, string>): Promise<ReadonlyMap<number, string>>;
   /** That reply is over: its held failures show their error cards and its footer appears. */
@@ -168,7 +168,7 @@ export class Chat {
     return this.enqueue(context, async (id) => {
       const session = await this.session.open();
       const agent = this.deps.agents[this.current];
-      const text = await turnText(context, { skillSyntax: agent.skillSyntax, fileMention: agent.fileMention, root: this.deps.cwd });
+      const text = await turnText(context, { skillSyntax: agent.skillSyntax, fileMention: agent.fileMention, vaultRoot: this.deps.cwd });
       const asked = !this.titleAsked && !session.title;
       this.titleAsked = true;
       this.lastSentSession = session;
@@ -208,7 +208,7 @@ export class Chat {
   }
 
   /** Saves the choice. The same agent takes it from its next turn; another agent gets a new session, without the old conversation, once the chat is idle. */
-  async choose(agent: AgentId, choice: ModelChoice): Promise<void> {
+  async switchAgentAndChoose(agent: AgentId, choice: ModelChoice): Promise<void> {
     if (this.closed || this.switching) return;
     this.choices = { ...this.choices, [agent]: choice };
     await this.changing(async () => {
@@ -493,7 +493,7 @@ export class Chat {
 
   private async repairFigures(repair: Repair, view: ChatView): Promise<void> {
     const attached = (): boolean => !this.closed && this.view === view;
-    const failures = await view.failures();
+    const failures = await view.repairableFailures();
     if (!attached() || !failures.length || repair.stopped) return;
     const reply = await this.hiddenTurn(repair, failures);
     if (reply === undefined || !attached()) return;

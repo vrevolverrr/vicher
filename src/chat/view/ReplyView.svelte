@@ -26,16 +26,14 @@
   interface Props {
     markdown: MarkdownTarget;
     walkthrough: WalkthroughHost;
-    /** Sends a message a figure wrote for the student, such as a quiz answer; false when the chat cannot take one now. */
-    ask?: (message: string) => boolean;
+    /** Returns false when the chat cannot take a message now. */
+    sendFigureMessage?: (message: string) => boolean;
     copyRefused: (error: unknown) => void;
-    /** True for a reply being written, false for a saved one drawn again. */
-    live?: boolean;
-    /** The working line takes over one already on screen, so it does not ease in again. */
-    handover?: boolean;
+    streaming?: boolean;
+    continuesWorkingLine?: boolean;
   }
 
-  const { markdown, walkthrough, ask, copyRefused, live = false, handover = false }: Props = $props();
+  const { markdown, walkthrough, sendFigureMessage, copyRefused, streaming = false, continuesWorkingLine = false }: Props = $props();
 
   type ToolsBlock = { id: number; kind: 'tools'; startedAt: number; rows: ToolPart[]; phase: 'live' | 'holding' | 'finished'; entering: boolean };
   type TextBlockEntry = { id: number; kind: 'text'; firstFigureOrdinal: number; view?: TextBlock };
@@ -46,7 +44,7 @@
   const steps: TourStep[] = [];
   /** `steps.length`, kept in state so a lone stop's walkthrough redraws numbered when a second arrives. */
   let total = $state(0);
-  const figures = untrack(() => new ReplyFigures(live, ask));
+  const figures = untrack(() => new ReplyFigures(streaming, sendFigureMessage));
   let ids = 0;
   let heldToolRun: { block: ToolsBlock; timer: number } | null = null;
   type Footer = { at?: number; feedback?: ReplyFeedback; copy: () => string };
@@ -54,11 +52,11 @@
   let pendingFooter: Footer | null = null;
   let rating = $state<Rating | undefined>();
 
-  untrack(() => follow(live && !handover));
+  untrack(() => follow(streaming && !continuesWorkingLine));
 
   $effect(() => release);
 
-  function follow(entering = live): ToolsBlock {
+  function follow(entering = streaming): ToolsBlock {
     blocks.push({ id: ++ids, kind: 'tools', startedAt: Date.now(), rows: [], phase: 'live', entering });
     return blocks.at(-1) as ToolsBlock;
   }
@@ -141,7 +139,7 @@
     const at = group.rows.findIndex((row) => row.id === event.id);
     if (at < 0) group.rows.push(event);
     else group.rows[at] = event;
-    if (group === blocks.at(-1) && group.rows.every((row) => row.status !== 'running') && live) holdRunForNextCall(group);
+    if (group === blocks.at(-1) && group.rows.every((row) => row.status !== 'running') && streaming) holdRunForNextCall(group);
   }
 
   /**
@@ -160,8 +158,8 @@
     if (isWorkingLine(last)) discard(last);
   }
 
-  /** Waits for every figure to finish running, and returns the repairable failures in figure order. */
-  export async function failures(): Promise<FigureFailure[]> {
+  /** Waits for every figure to finish running; lists them in figure order. */
+  export async function repairableFailures(): Promise<FigureFailure[]> {
     await Promise.all(figures.outcomes);
     return [...figures.repairableFailures].map(([ordinal, { error }]) => ({ ordinal, error })).sort((a, b) => a.ordinal - b.ordinal);
   }

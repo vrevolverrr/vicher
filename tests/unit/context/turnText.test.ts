@@ -15,7 +15,7 @@ it('names mentioned files, carries the start of the rest, and leaves images out 
         { kind: 'paste', path: 'paste.txt', name: 'paste.txt' },
         { kind: 'image', path: 'a.png', mediaType: 'image/png', name: 'a.png' },
       ],
-    }, { skillSyntax: { prefix: '/', atStart: true }, fileMention: (file) => `@"${file}"`, root });
+    }, { skillSyntax: { prefix: '/', atStart: true }, fileMention: (file) => `@"${file}"`, vaultRoot: root });
     expect(text).toBe(`<note path="week1.md"/>\n\n@"/abs/handout.pdf"\n\n<attachment path="${root}/paste.txt" lines="1-1">\npasted line\n</attachment>\n\nExplain`);
   } finally {
     rmSync(root, { recursive: true, force: true });

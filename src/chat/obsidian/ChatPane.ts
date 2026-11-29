@@ -106,7 +106,7 @@ export class ChatPane extends Component {
     const diagrams: AfterRender = (el, isCurrent, scope) => renderMermaidDiagrams(this.app, el, isCurrent, scope);
     this.markdown = markdown;
     this.replyMarkdown = {
-      render: (el, text, options) => markdown.render(el, text, options?.diagrams ? diagrams : undefined),
+      render: (el, text, options) => markdown.render(el, text, options?.drawMermaid ? diagrams : undefined),
       release: (container) => markdown.release(container),
       renderMath,
       finishRenderMath,
@@ -288,7 +288,7 @@ export class ChatPane extends Component {
         this.unread = !this.host.active();
         this.refreshTab();
       },
-      failures: () => this.unsettledReply!.failures(),
+      repairableFailures: () => this.unsettledReply!.repairableFailures(),
       repair: (fixes) => this.unsettledReply!.repair(fixes),
       settle: () => {
         this.unsettledReply?.settle();
@@ -382,7 +382,7 @@ export class ChatPane extends Component {
     const replyEl = turnEl.createDiv({ cls: 'vicher-reply markdown-rendered' });
     const reply = mount(ReplyView, {
       target: replyEl,
-      props: { markdown: this.replyMarkdown, walkthrough: this.walkthrough, ask: (message: string) => this.sendFromVisual(message), copyRefused, live: mode !== 'replay', handover: mode === 'handover' },
+      props: { markdown: this.replyMarkdown, walkthrough: this.walkthrough, sendFigureMessage: (message: string) => this.sendFromVisual(message), copyRefused, streaming: mode !== 'replay', continuesWorkingLine: mode === 'handover' },
     });
     this.replies.set(replyEl, reply);
     return { replyEl, reply };

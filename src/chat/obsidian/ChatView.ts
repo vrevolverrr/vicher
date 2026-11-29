@@ -7,8 +7,7 @@ import type { ChatTab } from '@/chat/view/chatList';
 import ChatTabs from '@/chat/view/ChatTabs.svelte';
 import HistoryMenu from '@/chat/view/HistoryMenu.svelte';
 import type { Chat, ChatEvents } from '@/chat/Chat';
-import type { ChatRecord } from '@/chat/ChatRecord';
-import { CHAT_ID } from '@/chat/ChatStore';
+import { type ChatId, type ChatRecord, newChatId, parseChatId } from '@/chat/ChatRecord';
 import type { ChatStore } from '@/chat/ChatStore';
 import { createIconButton } from '@/shared/view/icon';
 import { messageOf } from '@/shared/messageOf';
@@ -18,7 +17,7 @@ export const VIEW_TYPE_CHAT = 'vicher-chat';
 interface ChatViewHost extends Pick<ChatHost, 'files' | 'images' | 'tour'> {
   openChat(options: { chatId: string }): Promise<void>;
   pickChat(): Promise<void>;
-  createChat(id: string, saved: ChatRecord | null, events: ChatEvents): Chat;
+  createChat(id: ChatId, saved: ChatRecord | null, events: ChatEvents): Chat;
 }
 
 export class ChatView extends ItemView {
@@ -52,7 +51,10 @@ export class ChatView extends ItemView {
     await this.ready;
     const value = state as { chatId?: unknown; chatIds?: unknown } | null;
     const ids = Array.isArray(value?.chatIds) ? value.chatIds : [value?.chatId];
-    for (const id of new Set(ids)) if (typeof id === 'string' && CHAT_ID.test(id)) await this.openChat({ chatId: id }, false);
+    for (const id of new Set(ids)) {
+      const chatId = parseChatId(id);
+      if (chatId) await this.openChat({ chatId }, false);
+    }
     if (typeof value?.chatId === 'string' && this.panes.has(value.chatId)) this.select(value.chatId);
     else if (!this.selected && this.panes.size) this.select(this.panes.keys().next().value!);
     if (!this.panes.size && !this.closed) await this.openChat({ fresh: true });
@@ -83,7 +85,7 @@ export class ChatView extends ItemView {
     const history = mount(HistoryMenu, { target: header, props: { host: {
       chats: () => this.store.list(),
       tabs: () => this.openTabs(),
-      current: () => this.selected,
+      currentChatId: () => this.selected,
       open: (chatId) => void this.host.openChat({ chatId }),
       showAll: () => void this.host.pickChat(),
     } } });
@@ -101,8 +103,8 @@ export class ChatView extends ItemView {
   async openChat(options: { chatId?: string; fresh?: boolean } = {}, select = true): Promise<void> {
     await this.ready;
     if (this.closed) return;
-    const id = options.chatId ?? (options.fresh ? crypto.randomUUID() : this.selected ?? crypto.randomUUID());
-    if (!CHAT_ID.test(id)) return;
+    const id = parseChatId(options.chatId ?? (options.fresh ? newChatId() : this.selected ?? newChatId()));
+    if (!id) return;
     await this.closing.get(id);
     if (this.closed) return;
     const request = select ? ++this.selectionRequest : this.selectionRequest;
@@ -121,7 +123,7 @@ export class ChatView extends ItemView {
 
   private async replaceChat(): Promise<void> {
     const previous = this.selected;
-    const id = crypto.randomUUID();
+    const id = newChatId();
     const request = ++this.selectionRequest;
     await this.openChat({ chatId: id }, false);
     if (this.closed || !this.panes.has(id)) return;
@@ -135,7 +137,7 @@ export class ChatView extends ItemView {
     if (this.selected === id) this.panes.get(id)?.focus();
   }
 
-  private async createPane(id: string): Promise<void> {
+  private async createPane(id: ChatId): Promise<void> {
     let record: ChatRecord | null;
     try { record = await this.store.load(id); }
     catch (error) {

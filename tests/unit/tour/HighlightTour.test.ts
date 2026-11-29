@@ -215,7 +215,7 @@ describe('HighlightTour', () => {
         { step: one, state: 'playing' },
         { step: gone, state: 'missed' },
         { step: two, state: 'playing' },
-        null,
+        { state: 'resting' },
       ]);
     });
 

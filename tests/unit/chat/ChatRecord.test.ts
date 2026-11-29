@@ -1,8 +1,8 @@
 import type { ChatAttachment } from '@/context/ChatAttachment';
-import type { AgentTurn, ChatRecord, UserTurn } from '@/chat/ChatRecord';
+import type { AgentTurn, ChatId, ChatRecord, UserTurn } from '@/chat/ChatRecord';
 import { addPart, chatTitle, rateTurn, recordEvent, summarize, turnTitle, usesStoredFile } from '@/chat/ChatRecord';
 
-const ID = '3f0c1b7e-5a44-4d0e-9c1a-2b6f8e7d9a10';
+const ID = '3f0c1b7e-5a44-4d0e-9c1a-2b6f8e7d9a10' as ChatId;
 
 const user = (message: string, attachments?: ChatAttachment[]): UserTurn => ({ role: 'user', message, ...(attachments ? { attachments } : {}), at: 1 });
 const agent = (parts: AgentTurn['parts'] = []): AgentTurn => ({ role: 'agent', parts, status: 'completed', at: 2 });

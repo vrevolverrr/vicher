@@ -5,6 +5,18 @@ import { type ChatAttachment, isStored } from '@/context/ChatAttachment';
 
 export type ToolPart = Extract<AgentEvent, { type: 'tool' }>;
 
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export type ChatId = string & { readonly brand: 'ChatId' };
+
+export function parseChatId(value: unknown): ChatId | null {
+  return typeof value === 'string' && CHAT_ID.test(value) ? (value as ChatId) : null;
+}
+
+export function newChatId(): ChatId {
+  return crypto.randomUUID() as ChatId;
+}
+
 export interface TourStep {
   /** Relative to the vault. */
   path: string;
@@ -61,7 +73,7 @@ export function rateTurn(chat: ChatRecord, index: number, rating: Rating | undef
 
 /** What a chat keeps between sessions: the transcript to show, and the agent's own id to resume. */
 export interface ChatRecord {
-  id: string;
+  id: ChatId;
   agent: AgentId;
   /** This chat's model and effort choice; older chats use the saved default. */
   choice?: ModelChoice;
@@ -77,7 +89,7 @@ export interface ChatRecord {
 
 /** What the chat list needs of a chat, so it can list, group and search without opening the chat's file. */
 export interface ChatSummary {
-  id: string;
+  id: ChatId;
   agent: AgentId;
   title: string;
   updatedAt: number;
@@ -88,7 +100,7 @@ export interface ChatSummary {
 const TITLE_LENGTH = 48;
 const SEARCH_TEXT_LENGTH = 4000;
 
-export function newChat(id: string, agent: AgentId): ChatRecord {
+export function newChat(id: ChatId, agent: AgentId): ChatRecord {
   return { id, agent, title: '', updatedAt: Date.now(), turns: [] };
 }
 

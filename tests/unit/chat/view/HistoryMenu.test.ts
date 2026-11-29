@@ -2,20 +2,20 @@
  * @vitest-environment jsdom
  */
 import { flushSync, mount } from 'svelte';
-import type { ChatSummary } from '@/chat/ChatRecord';
+import type { ChatId, ChatSummary } from '@/chat/ChatRecord';
 import HistoryMenu, { type HistoryMenuHost } from '@/chat/view/HistoryMenu.svelte';
 
 vi.mock('obsidian', () => ({ setIcon: vi.fn() }));
 
 function chat(id: string, title: string): ChatSummary {
-  return { id, agent: 'claude', title, updatedAt: Date.now(), text: '' };
+  return { id: id as ChatId, agent: 'claude', title, updatedAt: Date.now(), text: '' };
 }
 
 /** Svelte adds pointer listeners a microtask after it mounts. */
 async function setup(chats: ChatSummary[], current?: string, tabs: HistoryMenuHost['tabs'] = () => []) {
   const host: HistoryMenuHost = {
     chats: vi.fn(async () => chats),
-    current: () => current,
+    currentChatId: () => current,
     open: vi.fn(),
     showAll: vi.fn(),
     tabs,
