@@ -185,3 +185,44 @@ test('a menu in a popout window opens on a click and closes on Escape or a press
   assert.equal(await inPage<number>(open), 1);
   assert.equal(await inPage<number>(`ui.press(); await ui.wait(350); return ${menus};`), 0);
 });
+
+test('a formula in a Mermaid label draws as maths', async () => {
+  const shown = await inPage<{ maths: number; text: string }>(`const pane = app.workspace.getLeavesOfType('vicher-chat')[0].view;
+    pane.panes.get(pane.selected).replayReply({ at: Date.now(), parts: [{ type: 'text', text: 'Diagram.\\n\\n\`\`\`mermaid\\nflowchart LR\\n  A["$$x^2$$"] --> B[plain]\\n\`\`\`\\n' }] }, 0);
+    let diagram;
+    for (let i = 0; i < 50 && !(diagram = [...ui.panel().querySelectorAll('.vicher-reply-mermaid')].at(-1))?.querySelector('.vicher-mermaid svg'); i++) await ui.wait(200);
+    return { maths: diagram.querySelectorAll('.pele-math mjx-container').length, text: diagram.textContent };`);
+
+  assert.equal(shown.maths, 1, shown.text);
+  assert.ok(!shown.text.includes('$$'), shown.text);
+});
+
+test('a folder dragged from the file explorer can be dropped on the composer', async () => {
+  const drop = await inPage<{ over: boolean; attached: string[] }>(`const folder = app.vault.getFolderByPath('dropped') ?? await app.vault.createFolder('dropped');
+    const composer = ui.panel().querySelector('.vicher-composer');
+    const event = (type) => new ui.win.DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new ui.win.DataTransfer() });
+    app.dragManager.draggable = { source: 'file-explorer', type: 'folder', file: folder, title: 'dropped' };
+    const over = event('dragover');
+    composer.dispatchEvent(over);
+    composer.dispatchEvent(event('drop'));
+    app.dragManager.draggable = null;
+    await ui.wait(500);
+    return { over: over.defaultPrevented, attached: [...ui.panel().querySelectorAll('.vicher-attachment-chip')].map((chip) => chip.textContent) };`);
+
+  assert.equal(drop.over, true, 'the composer should accept the drag');
+  assert.ok(drop.attached.some((text) => text.includes('dropped')), `attached: ${drop.attached.join()}`);
+});
+
+test('a chat tab shows its title under it, inside the window', async () => {
+  const placed = await inPage<{ gap: number; left: number; right: number; width: number }>(`const pane = app.workspace.getLeavesOfType('vicher-chat')[0].view;
+    await pane.openChat({ fresh: true });
+    await ui.wait(500);
+    const tab = ui.root.querySelector('.vicher-chat-tab:not([hidden])');
+    tab.dispatchEvent(new ui.win.PointerEvent('pointerenter'));
+    const title = tab.querySelector('.vicher-chat-tab-title').getBoundingClientRect();
+    const anchor = tab.getBoundingClientRect();
+    return { gap: title.top - anchor.bottom, left: title.left, right: title.right, width: ui.win.innerWidth };`);
+
+  assert.ok(Math.abs(placed.gap - 4) < 1, `the title sits ${placed.gap}px below its tab`);
+  assert.ok(placed.left >= 0 && placed.right <= placed.width, `the title spans ${placed.left} to ${placed.right} in a ${placed.width}px window`);
+});
