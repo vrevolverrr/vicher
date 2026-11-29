@@ -16,7 +16,6 @@ const {
 const isWindows = process.platform === 'win32';
 const SEP = isWindows ? ';' : ':';
 
-/** Narrow `fs.accessSync` boundary: listed candidates are executable, all others fail admission. */
 function mockExecuteAccess(...runnablePaths: string[]): void {
   vi.spyOn(fs, 'accessSync').mockImplementation(((p: fsType.PathLike) => {
     if (runnablePaths.includes(String(p))) return;
@@ -28,7 +27,6 @@ describe('getEnhancedPath', () => {
   const originalEnv = { ...process.env };
 
   afterEach(() => {
-    // Restore environment
     Object.keys(process.env).forEach(key => delete process.env[key]);
     Object.assign(process.env, originalEnv);
   });
@@ -54,12 +52,10 @@ describe('getEnhancedPath', () => {
 
   describe('deduplication logic', () => {
     it('deduplicates across all sources', () => {
-      // Paths repeat within PATH and may also be in the extra paths
       process.env.PATH = `/usr/local/bin${SEP}/usr/bin${SEP}/usr/local/bin`;
       const result = getEnhancedPath();
       const segments = result.split(SEP);
 
-      // Each unique path should appear only once
       const localBinCount = segments.filter(s => s === '/usr/local/bin').length;
       const usrBinCount = segments.filter(s => s === '/usr/bin').length;
       expect(localBinCount).toBe(1);
@@ -373,7 +369,6 @@ describe('getEnhancedPath', () => {
       const result = getEnhancedPath(cliPath);
       const segments = result.split(SEP);
 
-      // CLI directory should be added and come before /usr/bin
       expect(segments).toContain(nvmBinDir);
       expect(segments.indexOf(nvmBinDir)).toBeLessThan(segments.indexOf('/usr/bin'));
       expect(segments[0]).toBe(nvmBinDir);
@@ -390,7 +385,6 @@ describe('getEnhancedPath', () => {
       const result = getEnhancedPath(cliPath);
       const segments = result.split(SEP);
 
-      // CLI directory should be added (case-insensitive check for Windows)
       const hasNvmDir = segments.some(s => s.toLowerCase() === nvmBinDir.toLowerCase());
       expect(hasNvmDir).toBe(true);
     });
@@ -399,7 +393,6 @@ describe('getEnhancedPath', () => {
       const cliDir = isWindows ? 'C:\\custom\\bin' : '/custom/bin';
       const cliPath = path.join(cliDir, isWindows ? 'claude.exe' : 'claude');
 
-      // Mock: node does not exist in CLI directory
       vi.spyOn(fs, 'existsSync').mockReturnValue(false);
 
       process.env.PATH = isWindows ? 'C:\\Windows\\System32' : '/usr/bin';

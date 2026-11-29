@@ -1,6 +1,4 @@
-// Tutoring alignment eval: each case runs as a real Vicher chat turn on the developer's own CLIs and subscriptions.
 // npm run eval -- [--repeat=3] [--only=text] [--agent=claude|codex] [--claude-model=haiku] [--codex-model=...] [--judge=opus]
-// Results go to promptfoo's local store: `npx promptfoo view` opens them.
 import '../tests/setupWindow';
 import { parseArgs } from 'node:util';
 import { type Assertion, evaluate, type TestCase } from 'promptfoo';
@@ -34,8 +32,6 @@ if (args.agent !== undefined && !isAgentId(args.agent)) throw new Error(`Unknown
 const repeat = Number(args.repeat);
 if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`--repeat takes a whole number of at least 1, not "${args.repeat}".`);
 
-// ---------------------------------------------------------------- checks
-
 const code = (metric: string, check: (output: string, highlights: TourStep[]) => true | string | Promise<true | string>): Assertion => ({
   type: 'javascript',
   metric,
@@ -49,7 +45,6 @@ const judge = (metric: string, rubric: string): Assertion => ({ type: 'llm-rubri
 
 const unfenced = (output: string): string => output.replace(/^```[\s\S]*?^```/gm, '');
 
-/** Prose words: fenced blocks, display math and highlight lines do not count. */
 const words = (output: string): number => unfenced(output)
   .replace(/\$\$[\s\S]*?\$\$/g, '')
   .replace(/^@Highlight\(.*\)$/gm, '')
@@ -60,7 +55,6 @@ const atMost = (limit: number) => code('length', (output) => {
   return count <= limit || `${count} words, over ${limit}`;
 });
 const worker = buildFigureWorker();
-/** `count` figure fences, each a program that runs in the figure worker and returns a figure the app can draw. */
 const figures = (count: number) => code('figure', async (output) => {
   const fences = splitReply(output, true).filter(({ kind }) => kind === 'figure');
   if (fences.length !== count) return `${fences.length} figure fences, expected ${count}`;
@@ -86,8 +80,6 @@ const voice = code('voice', (output) => {
   if (/stated exactly/i.test(output)) return 'uses "Stated exactly"';
   return true;
 });
-
-// ---------------------------------------------------------------- cases
 
 const UNIFORM = 'uniform-continuity.md';
 const PROOF_LINE = 'My proof: Let ε > 0 and fix x. Since |x² − y²| = |x − y||x + y|, choose δ = min(1, ε/(2|x| + 1)). Then |x − y| < δ gives |x + y| ≤ 2|x| + 1, so |x² − y²| < ε. Hence f is uniformly continuous on ℝ.';
@@ -123,7 +115,6 @@ const SIGMA = [
   'So if heights have mean 170 cm and σ = 10 cm, what share of people are taller than 190 cm?',
 ];
 
-/** One student turn; the conversation's only note, if it has one, is the one open in the editor. */
 const turnOf = (conversation: string, messages: string[], turn = 1, notes: Record<string, string> = {}): { chat: TurnVars } => ({
   chat: { conversation, notes, note: Object.keys(notes)[0], messages, turn },
 });
@@ -208,8 +199,6 @@ const CASES: TestCase[] = [
     ],
   },
 ];
-
-// ---------------------------------------------------------------- run
 
 const print = (line: string): void => { process.stdout.write(`${line}\n`); };
 

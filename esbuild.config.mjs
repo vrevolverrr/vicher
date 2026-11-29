@@ -12,7 +12,6 @@ import svelteConfig from './svelte.config.js';
 const { findUnsafeTimerUnrefSites, patchRendererUnsafeUnrefSites } = rendererSafeUnrefHelpers;
 const { buildFigureWorker } = figureWorkerHelpers;
 
-// OBSIDIAN_VAULT=/path/to/vault in .env.local copies each build into that vault's plugin folder.
 if (existsSync('.env.local')) {
   for (const line of readFileSync('.env.local', 'utf-8').split('\n')) {
     const match = line.match(/^([^=]+)=["']?(.+?)["']?$/);
@@ -63,26 +62,7 @@ const patchSdkImportMeta = {
   },
 };
 
-// The SDK `/core` entry imports zod and the MCP SDK only for createSdkMcpServer(), which the plugin does not use.
-const omitUnusedClaudeSdkPeers = {
-  name: 'omit-unused-claude-sdk-peers',
-  setup(build) {
-    build.onResolve({ filter: /^(?:zod|@modelcontextprotocol\/sdk)(?:\/|$)/ }, async (args) => {
-      if (args.pluginData?.omitUnusedClaudeSdkPeers) return undefined;
-      if (!/[\\/]node_modules[\\/]@anthropic-ai[\\/]claude-agent-sdk[\\/]/.test(args.importer)) return undefined;
-      const result = await build.resolve(args.path, {
-        importer: args.importer,
-        kind: args.kind,
-        pluginData: { omitUnusedClaudeSdkPeers: true },
-        resolveDir: args.resolveDir,
-      });
-      return result.errors.length > 0 ? result : { ...result, sideEffects: false };
-    });
-  },
-};
-
 // zod re-exports every locale as `z.locales`, which esbuild cannot tree-shake (evanw/esbuild#1420).
-// Vicher shows no zod messages, and zod itself loads only `en`.
 const englishOnlyZodLocales = {
   name: 'english-only-zod-locales',
   setup(build) {
@@ -113,7 +93,6 @@ const patchRendererUnsafeUnref = {
   },
 };
 
-// The figure worker is its own bundle, embedded as a string: sucrase never enters the plugin's module graph.
 const figureWorker = {
   name: 'figure-worker',
   setup(build) {
@@ -166,7 +145,7 @@ const context = await esbuild.context({
   plugins: [
     sveltePlugin({ compilerOptions: { ...svelteConfig.compilerOptions, css: 'external' } }),
     figureWorker,
-    patchSdkImportMeta, omitUnusedClaudeSdkPeers, englishOnlyZodLocales, patchRendererUnsafeUnref,
+    patchSdkImportMeta, englishOnlyZodLocales, patchRendererUnsafeUnref,
     writeStyles,
     copyToObsidian,
   ],

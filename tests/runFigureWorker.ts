@@ -1,9 +1,8 @@
 import vm from 'node:vm';
 
 /**
- * Runs the figure worker's source on one request in a fresh `node:vm` context and resolves with its first message, as
- * a structured clone in this realm. Node cannot read a blob synchronously, so the context gets its own `Blob`, blob URLs
- * and `importScripts`, and a program loads the way the worker loads it in the sandbox, with its URL in stack frames.
+ * Node cannot read a blob synchronously, so the context gets its own `Blob`, blob URLs and `importScripts`, and a program
+ * loads the way the worker loads it in the sandbox, with its URL in stack frames.
  */
 export function runFigureWorker(workerSource: string, request: unknown, timeoutMs = 2000): Promise<unknown> {
   return new Promise((resolve, reject) => {

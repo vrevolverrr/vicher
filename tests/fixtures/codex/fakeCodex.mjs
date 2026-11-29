@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Stands in for the `codex` CLI: `login status` and `app-server --listen stdio://`.
-// FAKE_CODEX_SCENARIO lists how each turn plays out (the last repeats); FAKE_CODEX_LOG records every message received.
 // Notification shapes follow codex-cli 0.162.1, tool items its 0.163.0 schema; the usage-limit turn was captured live.
 // Steering, user messages and subagents follow codex-cli 0.166.0: a subagent runs as its own thread, reported to its parent by `subAgentActivity` items.
 import { appendFileSync } from 'node:fs';
@@ -54,7 +52,6 @@ let modelListFailed = false;
 let threadCwd = '';
 
 const pendingApprovals = new Map();
-/** The running turn of each thread. */
 const activeTurns = new Map();
 let userMessageCount = 0;
 
@@ -63,7 +60,6 @@ function startTurn(threadId, turnId) {
   notify('turn/started', { threadId, turn: { id: turnId, items: [], status: 'inProgress', error: null } });
 }
 
-/** A turn the server has ended whose `turn/completed` is still on its way; it reaches the client before the next reply. */
 let lateCompletion = null;
 
 function flushLateCompletion() {
@@ -147,7 +143,6 @@ function playTurn(turnId, scenario, input) {
       break;
     }
     case 'late-complete':
-      // The turn ends on the server before the client hears of it, so a steer sent meanwhile loses the race.
       notify('item/agentMessage/delta', { ...scoped, itemId: 'msg-1', delta: message });
       activeTurns.delete(THREAD_ID);
       lateCompletion = () => notify('turn/completed', { threadId: THREAD_ID, turn: { id: turnId, items: [], status: 'completed', error: null } });

@@ -22,7 +22,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  // Independent cleanup must also work when the production shutdown path is broken.
   for (const pid of pids) {
     try { process.kill(pid, 'SIGKILL'); } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
@@ -192,7 +191,6 @@ describeOnPOSIX('POSIX signals', () => {
     expect(await withinDeadline(closed, managed)).toMatchObject({ closed: true, code: 0 });
     expect(managed.isAlive()).toBe(false);
     await expectProcessGone(record.pid);
-    // The grandchild outlives its root inside the group the manager created.
     expect(process.kill(record.childPid, 0)).toBe(true);
 
     await managed.shutdown();

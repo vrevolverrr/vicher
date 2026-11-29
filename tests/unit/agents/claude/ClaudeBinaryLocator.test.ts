@@ -122,7 +122,6 @@ describe('findClaudeBinaryPath', () => {
 
     it('should use the npm package binary instead of the .cmd shim', () => {
       vi.spyOn(os, 'homedir').mockReturnValue('C:\\Users\\test');
-      // Note: path.join uses actual platform separator, so we match against that
       const packageBinary = path.join('C:\\Users\\test', 'AppData', 'Roaming', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
       const cmdPath = path.join('C:\\Users\\test', 'AppData', 'Roaming', 'npm', 'claude.cmd');
       mockExistingFile(cmdPath, packageBinary);

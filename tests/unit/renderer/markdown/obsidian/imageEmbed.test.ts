@@ -9,7 +9,6 @@ type LinkResolver = (
   files: Map<string, TFile>
 ) => TFile | null | undefined;
 
-// Mock App and vault for testing
 function createMockApp(files: Map<string, string> = new Map(), resolveLink?: LinkResolver): App {
   const mockFiles = new Map<string, TFile>();
   files.forEach((_resourcePath, filePath) => {
@@ -31,7 +30,6 @@ function createMockApp(files: Map<string, string> = new Map(), resolveLink?: Lin
           return resolved;
         }
 
-        // Try to find by basename
         for (const [path, file] of mockFiles) {
           if (path.endsWith(linkPath) || path === linkPath) {
             return file;
@@ -152,7 +150,7 @@ describe('replaceImageEmbedsWithHTML', () => {
 
   describe('file not found (fallback)', () => {
     it('shows fallback when image file not found', () => {
-      const app = createMockApp(); // Empty vault
+      const app = createMockApp();
       const result = replaceImageEmbedsWithHTML('![[missing.png]]', app);
 
       expect(result).toContain('class="vicher-embedded-image-fallback"');

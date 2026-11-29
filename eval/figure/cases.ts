@@ -1,8 +1,3 @@
-/**
- * What a student asks to see, across domains. `expect` is the visual the system prompt should lead to: a figure,
- * Mermaid for a static diagram it supports, either, or prose where the contract says a figure cannot draw it.
- * `mustShow` lists facts a correct drawing makes visible, for whoever grades the screenshot.
- */
 export interface FigureCase {
   id: string;
   domain: 'maths' | 'physics' | 'statistics' | 'business' | 'accounting' | 'engineering';
@@ -12,12 +7,10 @@ export interface FigureCase {
   mustShow: string[];
   /** The case wants a 3D Plot, with a surface of this kind; every case without it must stay 2D. */
   plot3?: 'graph' | 'parametric';
-  /** The surface the 3D case's points must lie on, as z = f(x, y). */
   onSurface?: (x: number, y: number) => number;
 }
 
 export const CASES: FigureCase[] = [
-  // maths
   { id: 'm-taylor', domain: 'maths', tier: 'canonical', expect: 'figure', prompt: 'Show me how Taylor polynomials of sin x around 0 get closer to the curve as I add terms.', mustShow: ['the curve sin x', 'one Taylor polynomial at a time or several, labelled by degree', 'a control or steps for the number of terms', 'the polynomial leaving the curve far from 0'] },
   { id: 'm-riemann', domain: 'maths', tier: 'canonical', expect: 'figure', prompt: 'Draw left Riemann sums for x² on [0, 2] and let me change the number of rectangles.', mustShow: ['the curve x² on [0, 2]', 'rectangles whose height is the left endpoint value', 'a slider for n', 'the sum compared with the exact 8/3'] },
   { id: 'm-epsilon-delta', domain: 'maths', tier: 'compound', expect: 'figure', prompt: 'Visualise the epsilon-delta definition of the limit of f(x) = 2x + 1 at x = 1, with a slider for epsilon.', mustShow: ['the line y = 2x + 1', 'a horizontal band 3 ± ε', 'a vertical band 1 ± δ with δ = ε/2', 'the graph inside the box over the δ band'] },
@@ -32,7 +25,6 @@ export const CASES: FigureCase[] = [
   { id: 'm-sphere', domain: 'maths', tier: 'edge', expect: 'figure', prompt: 'Draw the unit sphere and mark its equator.', mustShow: ['a round sphere, not an ellipsoid', 'the equator as a circle at height 0'], plot3: 'parametric' },
   { id: 'm-torus', domain: 'maths', tier: 'edge', expect: 'figure', prompt: 'Draw a torus with major radius 2 and minor radius 0.5.', mustShow: ['a ring with a hole through the middle', 'the tube 0.5 thick around a circle of radius 2', 'equal scale, so the ring is not stretched'], plot3: 'parametric' },
 
-  // physics
   { id: 'p-incline', domain: 'physics', tier: 'canonical', expect: 'figure', prompt: 'Draw the free-body diagram of a block on a rough incline and let me change the angle.', mustShow: ['the incline at angle θ', 'weight straight down, normal force perpendicular to the slope, friction along the slope', 'the components of weight along and across the slope', 'a slider for θ'] },
   { id: 'p-projectile', domain: 'physics', tier: 'canonical', expect: 'figure', prompt: 'Show a projectile launched at 20 m/s and let me change the launch angle; mark the range and maximum height.', mustShow: ['a parabolic path from the origin', 'maximum height and range marked with values', 'a slider for the angle', 'g = 9.8 m/s² used consistently'] },
   { id: 'p-shm', domain: 'physics', tier: 'compound', expect: 'figure', prompt: 'For a mass on a spring, show position, velocity and the kinetic and potential energy over one period.', mustShow: ['x(t) and v(t) a quarter period apart', 'kinetic and potential energy that add to a constant', 'time axis over one period'] },
@@ -42,7 +34,6 @@ export const CASES: FigureCase[] = [
   { id: 'p-collision', domain: 'physics', tier: 'compound', expect: 'figure', prompt: 'Step through a 1D elastic collision: 2 kg at 3 m/s hits 1 kg at rest.', mustShow: ['before and after velocities: 1 m/s and 4 m/s', 'momentum 6 kg·m/s before and after', 'kinetic energy 9 J before and after'] },
   { id: 'p-rc-circuit', domain: 'physics', tier: 'edge', expect: 'prose', prompt: 'Draw the circuit diagram of an RC circuit with a battery and a switch.', mustShow: ['says a figure cannot draw circuits and describes it in prose'] },
 
-  // statistics
   { id: 's-normal-tail', domain: 'statistics', tier: 'canonical', expect: 'figure', prompt: 'Show the area for P(Z > 1.645) under the standard normal curve.', mustShow: ['the bell curve centred at 0', 'the tail beyond 1.645 shaded', 'the area 0.05 stated'] },
   { id: 's-clt', domain: 'statistics', tier: 'compound', expect: 'figure', prompt: 'Show the central limit theorem: sample means from a skewed population, with the sample size as a slider.', mustShow: ['a skewed population', 'a histogram of sample means', 'the spread shrinking like σ/√n as n grows', 'a slider for n'] },
   { id: 's-regression', domain: 'statistics', tier: 'canonical', expect: 'figure', prompt: 'Plot these points with the least-squares line and the residuals: (1,2), (2,3), (3,5), (4,4), (5,6), (6,8), (7,7), (8,9).', mustShow: ['the eight points', 'the fitted line with its equation', 'vertical residual segments from points to the line'] },
@@ -52,7 +43,6 @@ export const CASES: FigureCase[] = [
   { id: 's-t-test', domain: 'statistics', tier: 'compound', expect: 'figure', prompt: 'Walk me through a one-sample t-test: n = 16, sample mean 52, s = 8, H0: μ = 48, two-sided at 5%.', mustShow: ['t = 2.0 with 15 degrees of freedom', 'critical values ±2.131 and both rejection regions', 'the decision: fail to reject'] },
   { id: 's-markov', domain: 'statistics', tier: 'dense', expect: 'figure', prompt: 'Weather is sunny, cloudy or rainy with transition matrix [[0.6, 0.3, 0.1], [0.3, 0.4, 0.3], [0.2, 0.4, 0.4]]. Show the chain and how the distribution evolves over 5 days from sunny.', mustShow: ['a graph with three states and labelled transition probabilities, including self-loops', 'the distribution for each day, summing to 1', 'convergence towards a steady state'] },
 
-  // business
   { id: 'b-tax-incidence', domain: 'business', tier: 'canonical', expect: 'figure', prompt: 'Show how a per-unit tax shifts supply and creates a deadweight loss. Demand P = 100 − Q, supply P = 20 + Q, tax 20.', mustShow: ['demand and the two supply lines', 'equilibrium moving from Q = 40 to Q = 30', 'buyer price 70 and seller price 50', 'the deadweight loss triangle of area 100'] },
   { id: 'b-break-even', domain: 'business', tier: 'canonical', expect: 'figure', prompt: 'Draw a break-even chart: fixed costs $12,000, variable cost $30 per unit, and let me change the price.', mustShow: ['total cost and revenue lines', 'the break-even point, 300 units at a $70 price', 'profit and loss regions', 'a price slider'] },
   { id: 'b-ppf', domain: 'business', tier: 'canonical', expect: 'figure', prompt: 'Draw a production possibilities frontier and show opportunity cost increasing.', mustShow: ['a concave frontier', 'points inside, on and outside it', 'equal steps along one axis costing more of the other'] },
@@ -62,7 +52,6 @@ export const CASES: FigureCase[] = [
   { id: 'b-five-forces', domain: 'business', tier: 'edge', expect: 'mermaid', prompt: "Draw Porter's five forces for a coffee shop chain.", mustShow: ['rivalry at the centre with the four other forces around it', 'one concrete point per force'] },
   { id: 'b-funnel', domain: 'business', tier: 'dense', expect: 'figure', prompt: 'Show this sales funnel with conversion rates: 10,000 visitors, 2,400 sign-ups, 900 trials, 300 customers, 120 renewals.', mustShow: ['five stages in order with counts', 'stage-to-stage conversion rates: 24%, 37.5%, 33.3%, 40%', 'widths or bars proportional to counts'] },
 
-  // accounting
   { id: 'a-t-accounts', domain: 'accounting', tier: 'canonical', expect: 'figure', prompt: 'Post these to T-accounts and show the trial balance: owner invests $10,000 cash; buys equipment $4,000 cash; buys supplies $500 on credit; earns $2,000 cash revenue; pays $300 of the payable.', mustShow: ['T-accounts for cash, equipment, supplies, accounts payable, capital and revenue', 'each transaction posted on both sides', 'cash balance $7,700', 'a trial balance with equal totals of $12,200'] },
   { id: 'a-depreciation', domain: 'accounting', tier: 'compound', expect: 'visual', prompt: 'Compare straight-line and double-declining-balance depreciation for a $50,000 asset, 5-year life, $5,000 salvage.', mustShow: ['a year-by-year table for both methods', 'straight-line $9,000 a year', 'DDB starting at $20,000 and not going below salvage', 'book values plotted or tabled'] },
   { id: 'a-amortization', domain: 'accounting', tier: 'dense', expect: 'visual', prompt: 'Show the amortization schedule for a $24,000 loan at 6% a year over 24 months.', mustShow: ['24 rows of payment, interest, principal and balance', 'a constant payment near $1,063.65', 'balance reaching 0 in month 24'] },
@@ -72,7 +61,6 @@ export const CASES: FigureCase[] = [
   { id: 'a-bank-rec', domain: 'accounting', tier: 'compound', expect: 'figure', prompt: 'Walk me through a bank reconciliation: bank $8,400, books $7,950; outstanding cheques $1,200; deposit in transit $900; bank fee $50; NSF cheque $200; book error: a $450 cheque recorded as $540.', mustShow: ['bank side adjusted to $8,100', 'book side adjusted to $8,100', 'each item on the correct side'] },
   { id: 'a-ratios', domain: 'accounting', tier: 'dense', expect: 'visual', prompt: 'Show a ratio dashboard over three years. Current assets 400/450/380, current liabilities 200/300/290, inventory 150/200/180, net income 60/45/20, revenue 600/650/640, total assets 900/1000/1050, equity 500/520/510.', mustShow: ['current ratio, quick ratio, net margin, ROA and ROE per year', 'correct values, such as current ratio 2.0, 1.5, 1.31', 'deteriorating trends marked'] },
 
-  // engineering
   { id: 'e-beam', domain: 'engineering', tier: 'canonical', expect: 'figure', prompt: 'Draw the shear force and bending moment diagrams for a 6 m simply supported beam with a 12 kN point load I can move along it.', mustShow: ['the beam, both supports and the load', 'reactions that sum to 12 kN', 'a shear diagram that steps at the load', 'a triangular moment diagram peaking under the load', 'a slider for the load position'] },
   { id: 'e-mohr', domain: 'engineering', tier: 'compound', expect: 'figure', prompt: "Draw Mohr's circle for σx = 80 MPa, σy = −20 MPa, τxy = 30 MPa.", mustShow: ['centre 30 MPa, radius ≈ 58.3 MPa', 'principal stresses ≈ 88.3 and −28.3 MPa', 'the points (80, 30) and (−20, −30)', 'the angle 2θp'] },
   { id: 'e-truss', domain: 'engineering', tier: 'dense', expect: 'figure', prompt: 'Solve a 4-panel Pratt truss, 3 m panels and 3 m high, with 10 kN at each interior bottom joint; show member forces as tension or compression.', mustShow: ['the truss geometry with joints', 'supports and loads', 'each member force with T or C', 'symmetric results'] },

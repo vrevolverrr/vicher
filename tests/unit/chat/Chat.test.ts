@@ -6,7 +6,6 @@ import { Chat, type ChatEvents, type ChatView } from '@/chat/Chat';
 import type { ChatRecord } from '@/chat/ChatRecord';
 import { ChatStore } from '@/chat/ChatStore';
 
-/** Stands in for an agent session: records what it was sent, and emits what the test tells it to. */
 interface FakeSession extends AgentSession {
   options: AgentSessionOptions;
   sent: AgentMessage[];
@@ -58,14 +57,12 @@ function setup(record: Partial<ChatRecord> = {}, title?: string, claudeModels: P
     defaults, agents: { claude: adapter('claude'), codex: adapter('codex') }, models: { claude: claudeModels, codex: Promise.resolve([]) }, store, cwd: '/vault',
   }, events);
   const session = (index = -1): FakeSession => sessions.at(index)!;
-  /** The session takes in the last message it was sent, answers `text` and ends the turn. */
   const answer = (text = 'Because.', from = session()): void => {
     from.emit({ type: 'user', id: from.sent.at(-1)!.id }, { type: 'text', delta: text }, { type: 'done', status: 'completed' });
   };
   return { chat, defaults, sessions, session, store, events, answer };
 }
 
-/** A view that writes down each call it gets. */
 function recordingView(): ChatView & { calls: string[] } {
   const calls: string[] = [];
   return {
@@ -502,7 +499,6 @@ describe('figure repair', () => {
   const tool = { type: 'tool', id: 't', name: 'Read', title: 'Read a', status: 'done' } as const;
   const textOf = (chat: Chat): string[] => chat.turns.flatMap((turn) => (turn.role === 'agent' ? turn.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])) : []));
 
-  /** A chat whose first reply has just ended with `failed` held; `from` is what the view's calls look like from there on. */
   async function replied(failed: { ordinal: number; error: string }[] = [failure], done: AgentEvent = { type: 'done', status: 'completed' }) {
     const harness = setup();
     const { chat, session } = harness;
@@ -515,7 +511,6 @@ describe('figure repair', () => {
     session().emit({ type: 'user', id: session().sent[0]!.id }, { type: 'text', delta: BROKEN }, done);
     const from = view.calls.length;
     await settle();
-    /** The id of the repair message. */
     const id = (): string => session().sent[1]!.id;
     const after = (): string[] => view.calls.slice(from);
     return { ...harness, view, sending, id, after };
@@ -813,7 +808,6 @@ describe('figure repair', () => {
     expect(roles(chat)).toEqual(['user:Why is the sky blue?', 'agent:completed', 'agent:steered']);
     session().emit({ type: 'text', delta: FIX }, { type: 'done', status: 'completed' });
     await settle();
-    // One for the steered turn, one for the reply the repair kept open.
     expect(after()).toEqual(['start', 'text:A task ended.', 'end:steered:2', 'settle', 'settle']);
     expect(textOf(chat)).toEqual([FIXED, 'A task ended.']);
   });
@@ -829,7 +823,6 @@ describe('figure repair', () => {
   });
 
   describe('leaving during an await', () => {
-    /** A reply whose `failures` waits for the test. */
     async function waiting() {
       const harness = setup();
       const view = recordingView();

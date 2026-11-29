@@ -16,7 +16,6 @@ describe('reply Markdown styles', () => {
     ` + readFileSync(resolve(__dirname, '../../../../src/styles.css'), 'utf8');
     const lists = '<ul><li>Bullet<ul><li>Nested bullet</li></ul></li></ul><ol start="10"><li>Number<ol><li>Nested number</li></ol></li></ol>';
     const reply = document.body.appendChild(document.createElement('div'));
-    // ChatView gives the reply both classes on the same element.
     reply.className = 'vicher-reply markdown-rendered';
     reply.dir = direction;
     reply.innerHTML = `<div class="vicher-reply-text"><div class="vicher-reply-prose"><div>${lists}</div></div></div>`;

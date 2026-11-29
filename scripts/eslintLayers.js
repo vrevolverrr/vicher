@@ -1,15 +1,6 @@
 const { existsSync } = require('fs');
 const path = require('path');
 
-/**
- * Where a file sits in the dependency hierarchy. Host code, which may use the Obsidian API and the editor, is exactly the
- * code in an `obsidian/` folder (and `main.ts`). A module (`attachments/`, `tour/`, `settings/`, `renderer/markdown/`,
- * `renderer/mermaid/`) is split into `module` (its root: no host, no DOM), `module/view` (DOM widgets) and `module/obsidian`.
- * Modules sit above the chat model and context, which never import one. `renderer/figure/` is split into `figure` (pure:
- * no DOM) and `figure/view`; it sits at the bottom, since context describes its language. Its `packages/plot/` and `packages/plot3/` are
- * self-contained packages (`plot3` builds on `plot`) that the figure root adapts to. Each zone lists the zones it may
- * import; anything else fails.
- */
 const SHARED = ['shared', 'shared/view', 'shared/obsidian'];
 const ALLOWED = {
   main: ['main', 'chat/obsidian', 'chat/view', 'module', 'module/view', 'module/obsidian', ...SHARED, 'context/obsidian', 'chat', 'context', 'figure', 'figure/view', 'agents'],
@@ -31,11 +22,9 @@ const ALLOWED = {
   agents: ['agents'],
 };
 const HOST = ['main', 'chat/obsidian', 'module/obsidian', 'shared/obsidian', 'context/obsidian'];
-/** The one file outside the host zones that imports Obsidian, for its icon set. */
 const ICONS = 'shared/view/icon.ts';
 const NO_DOM = ['chat', 'context', 'shared', 'module', 'figure', 'plot', 'plot3'];
 const MODULES = new Set(['attachments', 'tour', 'settings', 'renderer/markdown', 'renderer/mermaid']);
-/** agents/ is reached only through its contract and catalogue. */
 const AGENT_CONTRACT = new Set(['agents/types.ts', 'agents/providers.ts']);
 const ADAPTER = /^agents\/[^/]+\/\w+(?:Model|Tool|Permission)Adapter\.ts$/;
 const AGENT = /^agents\/[^/]+\/\w+Agent\.ts$/;
@@ -43,7 +32,6 @@ const PROVIDER_NAME = /claude|codex|anthropic|openai/i;
 
 const SRC = path.join(process.cwd(), 'src');
 
-/** The file's path inside `src/`, or null for a file outside it or not a `.ts` or `.svelte` file. */
 function sourceOf(filename) {
   const relative = path.relative(SRC, filename).split(path.sep).join('/');
   return relative.startsWith('..') || !/\.(?:ts|svelte)$/.test(relative) ? null : relative;
@@ -72,7 +60,6 @@ function zoneOf(file) {
   return top;
 }
 
-/** The source file an import names, inside `src/`, when it exists. */
 function targetOf(file, from) {
   const raw = from.startsWith('@/') ? from.slice(2) : from.startsWith('.') ? path.posix.join(path.posix.dirname(file), from) : null;
   if (raw === null) return null;
@@ -153,7 +140,6 @@ const providerNames = {
 
 const COMPOSER_AREA = 'vicher-chat-composer-area';
 
-/** A call that makes the composer area: some argument is an object whose `cls` names its class. */
 function makesComposerArea(node) {
   return node?.type === 'CallExpression' && node.arguments.some((arg) => arg.type === 'ObjectExpression' && arg.properties.some((prop) =>
     prop.type === 'Property' && prop.key.type === 'Identifier' && prop.key.name === 'cls'
@@ -179,7 +165,6 @@ const composerArea = {
           }
         }
       },
-      // The area used without a name, such as `root.createDiv({ cls: 'vicher-chat-composer-area' }).createDiv()`.
       'MemberExpression'(node) {
         if (makesComposerArea(node.object)) report(node);
       },

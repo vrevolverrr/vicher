@@ -70,7 +70,6 @@ describe('enhanced CLI discovery and subprocess PATH', () => {
       const binaryName = 'vicher-mise-probe';
       const executable = path.join(shims, `${binaryName}${isWindows ? '.exe' : ''}`);
       mkdirSync(shims, { recursive: true });
-      // Use a runnable fixture without installing mise or downloading managed tools.
       if (isWindows) copyFileSync(process.execPath, executable);
       else symlinkSync(process.execPath, executable);
 

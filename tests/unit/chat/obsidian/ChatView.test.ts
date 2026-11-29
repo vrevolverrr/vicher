@@ -58,13 +58,8 @@ vi.mock('@/renderer/figure/view/FigureSandbox', () => ({
   },
 }));
 
-/**
- * A session that takes each message in at once, as an idle agent does. `events.push` emits on it; `signal` is the
- * running turn's, aborted by `interrupt`, which ends the turn as interrupted.
- */
 interface FakeSession extends AgentSession {
   input: string[];
-  /** Messages sent, by id; set `hold` to keep them pending until the test takes them in. */
   sent: string[];
   hold: boolean;
   stopTask: Mock;
@@ -253,7 +248,6 @@ describe('figure repair', () => {
 
 describe('permission relay', () => {
   const request = { description: 'these file changes', input: { file: 'notes.md' }, fields: [], changes: [] };
-  /** Streams an approval on the session's running turn, cancelled with that turn as an adapter's is. */
   const ask = (session: FakeSession): Promise<boolean> =>
     new Promise((answer) => session.events.push({ type: 'approval', request, signal: session.signal!, answer }));
 
@@ -498,7 +492,6 @@ describe('concurrent chat tabs', () => {
     const running = view.playTurn('Scripted reply', demo, 'demo.md'); await settle();
     expect(demo.input).toEqual(['Scripted reply']);
     expect(input().value).toBe('Unsent draft');
-    // With a draft typed, the button sends it into the running turn; Escape still stops.
     expect(panel().querySelector('[aria-label="Send"]')).not.toBeNull();
     const signal = demo.signal;
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

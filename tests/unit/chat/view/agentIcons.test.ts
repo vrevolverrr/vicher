@@ -9,7 +9,6 @@ const draw = (agent: AgentId) => {
 };
 
 it('uses a generic icon for a provider without custom artwork', () => {
-  // Simulate a newly registered provider before custom UI artwork is added.
   const icon = draw('unbranded' as AgentId);
 
   expect(icon.classList.contains('vicher-agent-icon')).toBe(true);

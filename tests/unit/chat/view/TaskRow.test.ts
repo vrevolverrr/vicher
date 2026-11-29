@@ -28,12 +28,10 @@ function setup(stop: (id: string) => Promise<void> = async () => undefined) {
   const host = document.createElement('div');
   const row = mount(TaskRow, { target: host, props: { agent: () => 'claude', stop } });
   unmountRow = () => void unmount(row);
-  /** Calls the card, then draws what changed. */
   const act = (run: (card: typeof row) => void): void => {
     run(row);
     flushSync();
   };
-  /** Lets `ms` pass, with the timers, motion and redraws it holds. */
   const wait = async (ms: number): Promise<void> => {
     await vi.advanceTimersByTimeAsync(ms);
   };

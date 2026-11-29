@@ -28,7 +28,6 @@ const chat = (id: string, updatedAt: number, message = ''): ChatRecord => ({
 });
 const INDEX = 'index.json';
 
-/** Records the paths read from now on. */
 function spyOnReads(files: MemoryFiles): string[] {
   const reads: string[] = [];
   const read = files.read.bind(files);

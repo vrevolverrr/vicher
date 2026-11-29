@@ -1,6 +1,6 @@
 /**
  * The Web Animations API, which jsdom lacks and Svelte transitions run on: each animation finishes once its duration
- * has passed on the (fake) clock. Install it in `beforeEach` and remove it in `afterEach`.
+ * has passed on the (fake) clock.
  */
 export function installFakeAnimate(): () => void {
   Object.defineProperty(Element.prototype, 'animate', {

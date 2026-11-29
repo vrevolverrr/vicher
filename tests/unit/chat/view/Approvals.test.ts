@@ -10,7 +10,6 @@ vi.mock('obsidian', () => ({ setIcon: vi.fn() }));
 const cards: ReturnType<typeof Approvals>[] = [];
 afterEach(() => { for (const card of cards.splice(0)) void unmount(card); });
 
-/** Mounts a card whose calls draw at once, as the pane sees them. */
 function open(host: HTMLElement, changed: () => void = () => undefined) {
   const card = mount(Approvals, { target: host, props: { changed } });
   cards.push(card);

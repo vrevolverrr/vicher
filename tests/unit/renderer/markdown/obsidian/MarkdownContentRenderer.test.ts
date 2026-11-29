@@ -34,7 +34,6 @@ vi.mock('obsidian', () => {
 
 const render = MarkdownRenderer.render as Mock;
 
-// Stands in for Obsidian plus a plugin post-processor that executes inline code by prefix, like Dataview.
 function renderAndRunInlineProcessors(executed: string[]) {
   render.mockImplementation(async (_app: App, markdown: string, el: HTMLElement) => {
     el.innerHTML = markdown

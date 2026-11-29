@@ -3,7 +3,6 @@ import { dwell, HighlightTour, type Pause, type TourEvent, type TourStage } from
 
 const step = (quote: string, comment?: string): TourStep => ({ path: 'a.md', quote, comment });
 
-/** Pauses that end when the test says so, or when the tour skips them, so the order of events is exact. */
 function setup(placed: (step: TourStep) => boolean = () => true) {
   const events: string[] = [];
   const pauses: Array<{ ms: number; end: () => void }> = [];

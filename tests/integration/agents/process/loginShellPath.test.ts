@@ -36,7 +36,6 @@ describeUnix('login shell PATH for GUI-launched processes', () => {
     process.env.SHELL = shell;
   }
 
-  /** A profile that prints noise and exports a PATH only the login shell knows. */
   function writeLoginShell(): void {
     writeShell([
       'echo "profile noise $PATH"',

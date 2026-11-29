@@ -1,5 +1,3 @@
-// What jsdom cannot see: component CSS against Obsidian's own, in a real window. It opens a throwaway vault, as the
-// figure bench does, and draws a chat in a popout, which also proves that clicks reach a window other than the main one.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 

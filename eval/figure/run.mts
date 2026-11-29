@@ -1,5 +1,3 @@
-// Figure eval: asks each model for every case in cases.ts as a real Vicher chat turn, checks which visual it chose and that
-// each figure runs, and saves every reply to generated/<model>/<case>.md for the figure bench to draw.
 // npm run eval:figures -- [--only=text] [--repeat=1] [--models=haiku,luna]
 import '../../tests/setupWindow';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -58,7 +56,6 @@ const runs = code('runs', async (output) => {
   return true;
 });
 
-/** Every 3D Plot the reply's figures draw, in any step. */
 async function plots3(output: string): Promise<Extract<FigureNode, { type: 'Plot3' }>[]> {
   const found: Extract<FigureNode, { type: 'Plot3' }>[] = [];
   const walk = (node: FigureNode): void => {
@@ -72,7 +69,6 @@ async function plots3(output: string): Promise<Extract<FigureNode, { type: 'Plot
   return found;
 }
 
-/** A 3D case draws a 3D Plot with its kind of surface, and its points on the surface; any other case stays 2D. */
 const dimensions = (testCase: FigureCase) => code('plot3', async (output) => {
   const plots = await plots3(output);
   if (!testCase.plot3) return !plots.length || 'drew a 3D Plot where the case is 2D';

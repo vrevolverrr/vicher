@@ -65,7 +65,6 @@ describe('diagramMath', () => {
     expect(document.body.children).toHaveLength(0);
   });
 
-  /** Makes MathJax answer with `svg`, sized 30 by 14. */
   function drawsSvg(svg: string): void {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 30, height: 14 } as DOMRect);
     (renderMath as Mock).mockImplementation(() => {

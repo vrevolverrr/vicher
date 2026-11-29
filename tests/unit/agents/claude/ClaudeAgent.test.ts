@@ -42,7 +42,6 @@ const taskNotification = (task_id: string, status: 'completed' | 'failed' | 'sto
 /** What the CLI prints, with `--replay-user-messages`, when it takes a message in. */
 const replay = (message: SDKUserMessage): SDKMessage => ({ ...message, isReplay: true }) as unknown as SDKMessage;
 
-/** Stands in for the SDK boundary. By default it takes each message in at once and plays the next scripted turn; a test can drive it by hand instead. */
 class FakeClaude {
   readonly sent: SDKUserMessage[] = [];
   options: Options | undefined;
@@ -51,7 +50,6 @@ class FakeClaude {
   queries = 0;
   closed = false;
   readonly controls: object[] = [];
-  /** Set to make the CLI refuse to start, as it does for a session it no longer has. */
   startError: Error | null = null;
   usage: { totalTokens: number; rawMaxTokens: number } | Error = { totalTokens: 84_000, rawMaxTokens: 200_000 };
   onPrompt: (message: SDKUserMessage) => void = (message) => {
@@ -66,7 +64,6 @@ class FakeClaude {
     for (const message of messages) this.out.push(message);
   }
 
-  /** The process ends, cleanly or with `error`. */
   exit(error?: Error): void {
     this.failure = error ?? null;
     this.out.close();
@@ -99,7 +96,6 @@ class FakeClaude {
     }) as unknown as Query;
   };
 
-  /** Hold every message until the test takes it in. */
   manual(): this {
     this.onPrompt = () => {};
     return this;
@@ -123,7 +119,6 @@ async function open(cli: FakeClaude, options: Partial<AgentSessionOptions> = {})
   return { session, events };
 }
 
-/** Waits on time, not turns of the event loop: a send that reads an image file waits on real I/O, slower under load. */
 async function until(check: () => boolean, ms = 2000): Promise<void> {
   const end = Date.now() + ms;
   while (!check() && Date.now() < end) await new Promise((resolve) => setImmediate(resolve));
@@ -132,7 +127,6 @@ async function until(check: () => boolean, ms = 2000): Promise<void> {
 
 const doneCount = (events: AgentEvent[]): number => events.filter((e) => e.type === 'done').length;
 
-/** One line per event, with runs of text, thinking and tool events folded into one. */
 function lines(events: AgentEvent[]): string[] {
   const out: string[] = [];
   for (const e of events) {

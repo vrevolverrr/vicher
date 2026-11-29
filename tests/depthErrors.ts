@@ -1,9 +1,5 @@
 import type { Point3, View } from '@/renderer/figure/packages/plot3/Plot3Model';
 
-/**
- * Paints the faces in `order` at a grid of sample points and compares each point's last face with the nearest face there,
- * as a depth buffer would find it. Returns the share of covered points where another face is on top.
- */
 export function depthErrors(faces: readonly { v: Point3[] }[], order: readonly number[], view: View): number {
   const a = (view.azimuth * Math.PI) / 180;
   const e = (view.elevation * Math.PI) / 180;

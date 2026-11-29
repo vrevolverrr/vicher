@@ -57,7 +57,6 @@ function paramsOf(method: string): Record<string, unknown> | undefined {
 
 type Match = (events: AgentEvent[]) => boolean;
 
-/** Records every event of `tutor`; `until` resolves once the recorded events match. */
 function record(tutor: AgentSession, onEvent?: (event: AgentEvent) => void): { events: AgentEvent[]; until: (match: Match) => Promise<AgentEvent[]>; stop: () => void } {
   const events: AgentEvent[] = [];
   let check = (): void => {};
@@ -76,7 +75,6 @@ function record(tutor: AgentSession, onEvent?: (event: AgentEvent) => void): { e
 const dones = (count: number): Match => (events) => events.filter((event) => event.type === 'done').length >= count;
 const has = (type: AgentEvent['type']): Match => (events) => events.some((event) => event.type === type);
 
-/** Sends one message and records the session's events until its CLI turn is done. */
 async function run(tutor: AgentSession, text: string, onEvent?: (event: AgentEvent) => void, images?: TurnImage[]): Promise<AgentEvent[]> {
   const { until, stop } = record(tutor, onEvent);
   tutor.send({ id: text, text, images });
@@ -489,7 +487,6 @@ describe('CodexAgent permission relay', () => {
     expect(approval.request.fields).toContainEqual({ kind: 'command', value: 'echo hello' });
     expect(approval.signal.aborted).toBe(true);
     approval.answer(true);
-    // A closed session emits nothing more; an exited one fails the turn.
     expect(events.filter((event) => event.type === 'done')).toEqual(end === 'close' ? [] : [expect.objectContaining({ status: 'failed' })]);
     expect(received().filter((message) => message.id === 'approval-turn-1').some((message) => message.result?.decision === 'accept')).toBe(false);
   });
