@@ -522,8 +522,7 @@ describe('concurrent chat tabs', () => {
     const paste = new Event('paste', { cancelable: true });
     Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'a'.repeat(2100), files: [] } });
     input().dispatchEvent(paste);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(panel().querySelector('.vicher-attachment-chip')).not.toBeNull();
+    await vi.waitFor(() => expect(panel().querySelector('.vicher-attachment-chip')).not.toBeNull());
     await view.openChat({ fresh: true });
     expect(input().value).toBe('');
     expect(panel().querySelector('.vicher-attachment-chip')).toBeNull();
@@ -689,8 +688,7 @@ describe('agent stream', () => {
     const paste = new Event('paste', { cancelable: true });
     Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'x'.repeat(2100), files: [] } });
     input().dispatchEvent(paste);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect([button().getAttribute('aria-label'), button().disabled]).toEqual(['Send', false]);
+    await vi.waitFor(() => expect([button().getAttribute('aria-label'), button().disabled]).toEqual(['Send', false]));
   });
   it('keeps Send disabled while a pasted text is being stored', async () => {
     const { start, panel, type, input, vault, disk } = setup();

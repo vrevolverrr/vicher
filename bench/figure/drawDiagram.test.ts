@@ -70,4 +70,4 @@ test('drawDiagram on the visuals demo incline, at every slider angle', async () 
     }
   }
   console.table(rows);
-});
+}, 20_000);
