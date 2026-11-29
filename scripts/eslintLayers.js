@@ -172,4 +172,24 @@ const composerArea = {
   },
 };
 
-module.exports = { meta: { name: 'vicher-layers' }, rules: { layers, 'no-dom': noDom, 'provider-names': providerNames, 'composer-area': composerArea } };
+const WORKER = 'renderer/figure/workerMain.ts';
+const WORKER_NAMES = 'renderer/figure/components/names.ts';
+
+const workerImports = {
+  meta: { type: 'problem', schema: [], docs: { description: 'Keeps figure definitions and zod out of the figure worker' } },
+  create(context) {
+    if (sourceOf(context.filename) !== WORKER) return {};
+    const check = (node) => {
+      if (!node.source) return;
+      const from = node.source.value;
+      const target = targetOf(WORKER, from);
+      const definition = target?.startsWith('renderer/figure/components/') && target !== WORKER_NAMES;
+      if (definition || from === 'zod' || from.startsWith('zod/')) {
+        context.report({ node: node.source, message: `The figure worker takes only element names from components/, through ${WORKER_NAMES}: a definition brings zod into the worker bundle.` });
+      }
+    };
+    return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
+  },
+};
+
+module.exports = { meta: { name: 'vicher-layers' }, rules: { layers, 'no-dom': noDom, 'provider-names': providerNames, 'composer-area': composerArea, 'worker-imports': workerImports } };

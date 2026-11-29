@@ -63,7 +63,7 @@ export default defineConfig([
   {
     files: ['src/**/*.{ts,svelte}'],
     plugins: { vicher: layers },
-    rules: { 'vicher/layers': 'error', 'vicher/no-dom': 'error', 'vicher/provider-names': 'error', 'vicher/composer-area': 'error' },
+    rules: { 'vicher/layers': 'error', 'vicher/no-dom': 'error', 'vicher/provider-names': 'error', 'vicher/composer-area': 'error', 'vicher/worker-imports': 'error' },
   },
   globalIgnores([
     'main.js',

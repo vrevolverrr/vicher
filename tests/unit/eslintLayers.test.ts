@@ -51,3 +51,14 @@ tester.run('composer-area', rules['composer-area'] as never, {
     { filename: at('chat/obsidian/ChatPane.ts'), code: "root.createDiv({ cls: 'vicher-chat-composer-area' }).createDiv();", errors: 1 },
   ],
 });
+
+tester.run('worker-imports', rules['worker-imports'] as never, {
+  valid: [
+    { filename: at('renderer/figure/workerMain.ts'), code: "import { ELEMENT_NAMES } from '@/renderer/figure/components/names';" },
+    { filename: at('renderer/figure/validateFigure.ts'), code: "import { COMPONENTS } from '@/renderer/figure/components/registry';" },
+  ],
+  invalid: [
+    { filename: at('renderer/figure/workerMain.ts'), code: "import { COMPONENTS } from '@/renderer/figure/components/registry';", errors: 1 },
+    { filename: at('renderer/figure/workerMain.ts'), code: "import { z } from 'zod';", errors: 1 },
+  ],
+});
