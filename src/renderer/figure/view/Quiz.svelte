@@ -112,8 +112,7 @@
     gap: var(--size-2-3);
   }
 
-  /* Doubled up so Obsidian's own button styles (background, shadow, height) do not win. */
-  .vicher-quiz .vicher-quiz-option {
+  .vicher-quiz-option {
     display: flex;
     align-items: center;
     gap: var(--size-4-3);
@@ -133,12 +132,12 @@
     transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
   }
 
-  .vicher-quiz .vicher-quiz-option > span {
+  .vicher-quiz-option > span {
     flex: 1;
     min-width: 0;
   }
 
-  .vicher-quiz .vicher-quiz-option::before {
+  .vicher-quiz-option::before {
     content: '';
     flex: none;
     box-sizing: border-box;
@@ -149,54 +148,54 @@
     transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   }
 
-  .vicher-quiz .vicher-quiz-option > span > :global(:first-child),
-  .vicher-quiz .vicher-quiz-option > span > :global(:first-child) > :global(:first-child) {
+  .vicher-quiz-option > span > :global(:first-child),
+  .vicher-quiz-option > span > :global(:first-child) > :global(:first-child) {
     margin: 0;
   }
 
-  .vicher-quiz .vicher-quiz-option:hover:not(:disabled) {
+  .vicher-quiz-option:hover:not(:disabled) {
     border-color: var(--background-modifier-border-hover);
     background: var(--background-modifier-hover);
   }
 
-  .vicher-quiz .vicher-quiz-option:hover:not(:disabled)::before {
+  .vicher-quiz-option:hover:not(:disabled)::before {
     border-color: var(--text-muted);
   }
 
-  .vicher-quiz .vicher-quiz-option:active:not(:disabled) {
+  .vicher-quiz-option:active:not(:disabled) {
     transform: scale(0.99);
   }
 
-  .vicher-quiz .vicher-quiz-option[aria-checked='true'] {
+  .vicher-quiz-option[aria-checked='true'] {
     border-color: var(--interactive-accent);
     background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
   }
 
-  .vicher-quiz .vicher-quiz-option[aria-checked='true']::before {
+  .vicher-quiz-option[aria-checked='true']::before {
     border-color: var(--interactive-accent);
     background: var(--interactive-accent);
     box-shadow: inset 0 0 0 2px var(--background-primary);
   }
 
-  .vicher-quiz .vicher-quiz-option:focus-visible {
+  .vicher-quiz-option:focus-visible {
     outline: var(--vicher-focus-ring);
     outline-offset: 1px;
   }
 
-  .vicher-quiz .vicher-quiz-option:disabled {
+  .vicher-quiz-option:disabled {
     cursor: default;
     opacity: 1;
   }
 
   /* The border grows by 1px, which the padding gives back. */
-  .vicher-quiz .vicher-quiz-option.is-correct,
-  .vicher-quiz .vicher-quiz-option.is-wrong {
+  .vicher-quiz-option.is-correct,
+  .vicher-quiz-option.is-wrong {
     padding: calc(var(--size-4-2) - 1px) calc(var(--size-4-3) - 1px);
     border-width: 2px;
   }
 
-  .vicher-quiz .vicher-quiz-option.is-correct::before,
-  .vicher-quiz .vicher-quiz-option.is-wrong::before {
+  .vicher-quiz-option.is-correct::before,
+  .vicher-quiz-option.is-wrong::before {
     width: 16px;
     height: auto;
     border: 0;
@@ -209,24 +208,24 @@
     animation: vicher-check-in 0.25s var(--vicher-ease-overshoot);
   }
 
-  .vicher-quiz .vicher-quiz-option.is-correct {
+  .vicher-quiz-option.is-correct {
     border-style: dashed;
     border-color: var(--text-success);
     background: color-mix(in srgb, var(--text-success) 6%, var(--background-primary));
   }
 
-  .vicher-quiz .vicher-quiz-option.is-correct::before {
+  .vicher-quiz-option.is-correct::before {
     content: '✓';
     color: var(--text-success);
   }
 
-  .vicher-quiz .vicher-quiz-option.is-wrong {
+  .vicher-quiz-option.is-wrong {
     border-color: var(--color-orange);
     background: color-mix(in srgb, var(--color-orange) 10%, var(--background-primary));
     animation: vicher-quiz-shake 0.3s ease;
   }
 
-  .vicher-quiz .vicher-quiz-option.is-wrong::before {
+  .vicher-quiz-option.is-wrong::before {
     content: '✕';
     color: var(--color-orange);
   }
@@ -244,7 +243,7 @@
     font-size: var(--font-ui-smaller);
   }
 
-  .vicher-quiz .vicher-quiz-submit {
+  .vicher-quiz-submit {
     height: auto;
     padding: var(--size-4-2) var(--size-4-6);
     border-radius: var(--radius-m);
@@ -253,11 +252,11 @@
     transition: opacity 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
   }
 
-  .vicher-quiz .vicher-quiz-submit:disabled {
+  .vicher-quiz-submit:disabled {
     opacity: 0.45;
   }
 
-  .vicher-quiz .vicher-quiz-submit:active:not(:disabled) {
+  .vicher-quiz-submit:active:not(:disabled) {
     transform: scale(0.97);
   }
 

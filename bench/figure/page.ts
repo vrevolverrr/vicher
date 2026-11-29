@@ -78,8 +78,6 @@ export async function play(reply: string): Promise<VisualInfo[]> {
 export async function theme(isDark: boolean): Promise<void> {
   dark = isDark;
   app.changeTheme(dark ? 'obsidian' : 'moonstone');
-  // Obsidian saves a config change a second later, and any write in `.obsidian` (the workspace, on opening a chat)
-  // reloads the config from disk first, so an unsaved theme reverts to `system`, the OS theme.
   await app.vault.saveConfig();
   if (view) await settle(view.containerEl);
   checkTheme();

@@ -121,8 +121,6 @@ export class Composer {
       composer.removeClass('is-dragging');
       if (!dragCarriesFiles(owner.app, event.dataTransfer)) return;
       event.preventDefault();
-      // Obsidian also listens for drops higher up and would import the file into the vault.
-      event.stopPropagation();
       void readDrop(owner.app, event.dataTransfer).then((dropped) => this.attach(dropped));
     });
 

@@ -102,8 +102,7 @@
     gap: var(--size-2-1);
   }
 
-  /* Doubled up so Obsidian's own button styles (background, shadow, height) do not win. */
-  .vicher-player .vicher-player-button {
+  .vicher-player-button {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -120,26 +119,26 @@
     transition: background-color 0.15s ease, transform 0.1s ease;
   }
 
-  .vicher-player .vicher-player-button:active {
+  .vicher-player-button:active {
     transform: scale(0.92);
   }
 
-  .vicher-player .vicher-player-button:hover {
+  .vicher-player-button:hover {
     background: var(--background-modifier-hover);
   }
 
-  .vicher-player .vicher-player-button:focus-visible,
+  .vicher-player-button:focus-visible,
   .vicher-player input[type='range']:focus-visible {
     outline: var(--vicher-focus-ring);
     outline-offset: 1px;
   }
 
-  .vicher-player .vicher-player-button:disabled {
+  .vicher-player-button:disabled {
     opacity: 0.4;
     cursor: default;
   }
 
-  .vicher-player .vicher-player-button svg {
+  .vicher-player-button svg {
     width: 16px;
     height: 16px;
     stroke: currentColor;

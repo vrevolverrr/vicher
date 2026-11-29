@@ -76,8 +76,7 @@
     background: var(--background-secondary);
   }
 
-  /* Doubled up so Obsidian's own button styles (background, shadow, height) do not win. */
-  .vicher-walkthrough .vicher-walk-step {
+  .vicher-walk-step {
     position: relative;
     display: flex;
     align-items: flex-start;
@@ -95,17 +94,17 @@
     transition: background-color 120ms ease;
   }
 
-  .vicher-walkthrough .vicher-walk-step:hover,
-  .vicher-walkthrough .vicher-walk-step:focus-visible {
+  .vicher-walk-step:hover,
+  .vicher-walk-step:focus-visible {
     background: var(--background-modifier-hover);
   }
 
-  .vicher-walkthrough .vicher-walk-step:focus-visible {
+  .vicher-walk-step:focus-visible {
     outline: 2px solid var(--vicher-accent);
     outline-offset: -2px;
   }
 
-  .vicher-walkthrough .vicher-walk-step::after {
+  .vicher-walk-step::after {
     content: '';
     align-self: center;
     flex: none;
@@ -119,8 +118,8 @@
     transition: opacity 120ms ease;
   }
 
-  .vicher-walkthrough .vicher-walk-step:hover::after,
-  .vicher-walkthrough .vicher-walk-step:focus-visible::after {
+  .vicher-walk-step:hover::after,
+  .vicher-walk-step:focus-visible::after {
     opacity: 0.9;
   }
 
@@ -166,21 +165,21 @@
     font-size: var(--font-ui-smaller);
   }
 
-  .vicher-walkthrough .vicher-walk-step.is-current {
+  .vicher-walk-step.is-current {
     background: color-mix(in srgb, var(--vicher-accent) 13%, transparent);
   }
 
-  .vicher-walkthrough .vicher-walk-step.is-missed {
+  .vicher-walk-step.is-missed {
     opacity: 0.55;
   }
 
-  .vicher-walkthrough .vicher-walk-step.is-missed .vicher-step-dot {
+  .vicher-walk-step.is-missed .vicher-step-dot {
     border-style: dashed;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .vicher-walkthrough .vicher-walk-step,
-    .vicher-walkthrough .vicher-walk-step::after {
+    .vicher-walk-step,
+    .vicher-walk-step::after {
       transition: none;
     }
   }

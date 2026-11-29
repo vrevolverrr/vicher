@@ -35,9 +35,7 @@ export function spawnClaudeCode(options: SpawnOptions, onStderr: (text: string) 
 
   const resolvedSpawnSpec = resolveWindowsCmdShimSpawnSpec({ args, command });
 
-  // Do not pass `signal` directly to spawn() — Obsidian's Electron runtime
-  // uses a different realm for AbortSignal, causing `instanceof EventTarget`
-  // checks inside Node's internals to fail. Handle abort manually instead.
+  // `signal` is not passed to spawn(), which would also make the child emit an `AbortError` 'error' event on abort.
   const child = spawn(resolvedSpawnSpec.command, resolvedSpawnSpec.args, {
     cwd,
     env: env,

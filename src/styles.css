@@ -926,8 +926,8 @@ body {
   margin-bottom: 0;
 }
 
-/* A heading sits closer to its section than to the one before. Each block renders in its own div, so app.css's wider
-   gap above a heading after a paragraph never matches here, and a vault snippet may widen the gap below with !important. */
+/* Replaces app.css's heading margins, its wider gap after a paragraph included; a vault snippet may set them with
+   !important. */
 .vicher-reply.markdown-rendered .vicher-reply-prose :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 1.25em !important;
   margin-bottom: var(--size-4-2) !important;
@@ -1606,8 +1606,7 @@ body {
   min-width: 0;
 }
 
-/* Doubled up to outrank MathJax's own spacing around display maths. */
-.vicher-figure .vicher-figure-tex mjx-container[display='true'] {
+.vicher-figure-tex mjx-container[display='true'] {
   margin: 0;
 }
 

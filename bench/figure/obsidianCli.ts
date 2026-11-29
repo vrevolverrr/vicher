@@ -16,8 +16,8 @@ function complete(out: string): boolean {
 
 /** Runs one `obsidian` CLI command, in `vault` when given; the CLI prints `Error: …` and exits 0 when a command fails. */
 export async function obsidian(vault: string | undefined, ...args: string[]): Promise<string> {
-  // The CLI ignores SIGTERM, and a screenshot of a window the OS is not drawing waits forever. It also sometimes prints
-  // its result and never exits, so a complete result that has settled is taken and the process killed.
+  // A command sent while the window reloads never returns, and the CLI sometimes prints its result and never exits, so
+  // a complete result that has settled is taken and the process killed.
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = spawn('obsidian', vault ? [`vault=${vault}`, ...args] : args);
     let out = '';

@@ -128,8 +128,7 @@
     overflow: hidden;
   }
 
-  /* Doubled up so Obsidian's own button styles (background, shadow, height) do not win. */
-  .vicher-choice .vicher-choice-option {
+  .vicher-choice-option {
     height: auto;
     padding: var(--size-4-2) var(--size-4-4);
     border: 0;
@@ -142,25 +141,25 @@
     transition: background-color 0.15s ease, color 0.15s ease;
   }
 
-  .vicher-choice .vicher-choice-option + .vicher-choice-option {
+  .vicher-choice-option + .vicher-choice-option {
     border-left: 1px solid var(--background-modifier-border);
   }
 
-  .vicher-choice .vicher-choice-option:hover {
+  .vicher-choice-option:hover {
     background: var(--background-modifier-hover);
     color: var(--text-normal);
   }
 
-  .vicher-choice .vicher-choice-option:active {
+  .vicher-choice-option:active {
     background: var(--background-modifier-active-hover);
   }
 
-  .vicher-choice .vicher-choice-option[aria-pressed='true'] {
+  .vicher-choice-option[aria-pressed='true'] {
     background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
     color: var(--text-accent);
   }
 
-  .vicher-choice .vicher-choice-option:focus-visible {
+  .vicher-choice-option:focus-visible {
     outline: var(--vicher-focus-ring);
     outline-offset: -2px;
   }

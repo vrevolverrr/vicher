@@ -1,7 +1,7 @@
 import { quoteMatches } from '@/tour/locateQuote';
 
 const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,pre,div';
-// Rendered math repeats itself as hidden text, and the copy button is not the note's.
+// Rendered math is MathJax's glyph text (`𝑥2` for `$x^2$`), not the note's, and neither is the copy button.
 const NOT_NOTE = 'script,style,.copy-code-button,.math,mjx-container';
 
 /**

@@ -17,7 +17,8 @@ let markerId = 0;
 
 /**
  * Returns the `marker-end` value for an arrowhead in a CSS colour, making one marker per colour in `drawing`. A marker
- * takes its colour from where it is defined, and Obsidian's Chromium draws a `context-stroke` head black.
+ * takes its colour from where it is defined, and Chromium resolves `context-stroke` from a `currentColor` stroke there too,
+ * so a head on a line stroked in `currentColor` would take the text colour.
  */
 export function arrowHeads(drawing: SVGElement, size: Record<string, string | number>): (fill: string) => string {
   const defs = svg('defs', {}, drawing);

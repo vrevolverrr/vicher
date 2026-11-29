@@ -49,8 +49,7 @@
     --vicher-step-done: color-mix(in srgb, var(--vicher-step-accent) 50%, var(--background-primary));
   }
 
-  /* Doubled up so Obsidian's own button styles (background, shadow, height) do not win. */
-  .vicher-steps .vicher-step-button {
+  .vicher-step-button {
     display: flex;
     align-items: flex-start;
     justify-content: flex-start;
@@ -73,7 +72,7 @@
     padding-bottom: 0;
   }
 
-  .vicher-steps .vicher-step-button:hover {
+  .vicher-step-button:hover {
     color: var(--text-muted);
   }
 
@@ -81,11 +80,11 @@
     color: var(--text-normal);
   }
 
-  .vicher-steps .vicher-step-button:focus-visible {
+  .vicher-step-button:focus-visible {
     outline: none;
   }
 
-  .vicher-steps .vicher-step-button:focus-visible .vicher-step-dot {
+  .vicher-step-button:focus-visible .vicher-step-dot {
     outline: var(--vicher-focus-ring);
     outline-offset: 2px;
   }
@@ -161,7 +160,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .vicher-steps .vicher-step-button {
+    .vicher-step-button {
       transition: none;
     }
   }
