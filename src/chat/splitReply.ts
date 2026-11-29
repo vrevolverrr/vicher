@@ -69,11 +69,12 @@ function scan(text: string, complete: boolean): Scanned[] {
 
   for (const [index, line] of lines.entries()) {
     const partial = index === lines.length - 1 && !complete;
+    const mayBecomeFence = partial && MAYBE_FENCE.test(line);
     if (own) {
       if (!partial && isClosingFence(line, own.marker)) {
         segments.push({ segment: { kind: own.kind, text: own.lines.join('\n'), closed: true }, start: own.start, end: index + 1 });
         own = null;
-      } else if (!(partial && MAYBE_FENCE.test(line))) {
+      } else if (!mayBecomeFence) {
         own.lines.push(line);
       }
       continue;
@@ -83,8 +84,7 @@ function scan(text: string, complete: boolean): Scanned[] {
       prose(line, index);
       continue;
     }
-    // A fence opener cut mid-line would flash as prose before it becomes a fence.
-    if (partial && MAYBE_FENCE.test(line)) continue;
+    if (mayBecomeFence) continue;
     const ownMatch = OWN_FENCE.exec(line);
     if (ownMatch) {
       own = { kind: KINDS[ownMatch[2] as keyof typeof KINDS], lines: [], marker: ownMatch[1], start: index };

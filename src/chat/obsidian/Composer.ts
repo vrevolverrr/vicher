@@ -46,12 +46,10 @@ export class Composer {
   private readonly pickers: ReturnType<typeof PickerBar>;
   private readonly chips: ReturnType<typeof AttachmentChips>;
   private attachments: ChatAttachment[] = [];
-  /** Images being stored, which a send must wait for. */
-  private storing = 0;
+  private pendingStores = 0;
   private skillMenu?: ReturnType<typeof SkillMenu<SkillOption>>;
   private mentionMenu?: ReturnType<typeof SkillMenu<MentionFile>>;
-  /** The CLI's skills, read when a skill name starts being typed and kept until the menu closes. */
-  private skillsRead: Promise<SkillOption[]> | null = null;
+  private skillsForOpenMenu: Promise<SkillOption[]> | null = null;
   private streaming = false;
   private disposed = false;
 
@@ -89,7 +87,7 @@ export class Composer {
     owner.registerDomEvent(this.inputEl, 'blur', () => this.closeMenus());
     owner.registerDomEvent(this.inputEl, 'keydown', (event) => {
       const menu = [this.skillMenu, this.mentionMenu].find((candidate) => candidate?.isOpen());
-      if (menu && this.menuKey(menu, event)) return;
+      if (menu && this.handledByMenu(menu, event)) return;
       if (event.key === 'Escape' && this.streaming) {
         event.preventDefault();
         host.stop();
@@ -97,7 +95,7 @@ export class Composer {
       }
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        if (!this.storing) host.send();
+        if (!this.pendingStores) host.send();
       }
     });
     owner.registerDomEvent(this.inputEl, 'paste', (event) => {
@@ -194,7 +192,7 @@ export class Composer {
     this.mirrorEl.empty();
     // A zero-width character gives a trailing newline its line, as in the textarea.
     appendMessageText(this.mirrorEl, this.inputEl.value, { skill: this.chat.skillSyntax, mentions: mentionPaths(this.attachments), typing: this.typingMention() });
-    this.mirrorEl.appendText('​');
+    this.mirrorEl.appendText('\u200B');
     this.mirrorEl.scrollTop = this.inputEl.scrollTop;
     this.updateSend();
   }
@@ -221,31 +219,31 @@ export class Composer {
 
   private closeSkillMenu(): void {
     this.skillMenu?.hide();
-    this.skillsRead = null;
+    this.skillsForOpenMenu = null;
   }
 
   private updateSend(): void {
     const stops = this.stops;
     const empty = !this.inputEl.value.trim() && !this.hasAttachments;
-    this.sendButton.set(stops, !stops && (empty || this.storing > 0));
+    this.sendButton.set(stops, !stops && (empty || this.pendingStores > 0));
   }
 
   private async attach({ images: files, attachments }: Dropped): Promise<void> {
     for (const attachment of attachments) this.add(attachment);
-    this.storing += files.length;
+    this.pendingStores += files.length;
     this.renderChips();
     const stored = await Promise.all(files.map((file) => this.host.saveImage(file).catch((error: unknown) => {
       new Notice(`Could not attach ${file.name}: ${messageOf(error)}`);
       return null;
     })));
     for (const image of stored) if (image) this.add(image);
-    this.storing -= files.length;
+    this.pendingStores -= files.length;
     this.renderChips();
   }
 
   private async attachPaste(text: string): Promise<void> {
     const { selectionStart, selectionEnd } = this.inputEl;
-    this.storing++;
+    this.pendingStores++;
     this.updateSend();
     try {
       this.add(await this.host.savePaste(text));
@@ -254,7 +252,7 @@ export class Composer {
       this.inputEl.setRangeText(text, selectionStart, selectionEnd, 'end');
       this.inputEl.dispatchEvent(new Event('input'));
     } finally {
-      this.storing--;
+      this.pendingStores--;
       this.renderChips();
     }
   }
@@ -286,8 +284,7 @@ export class Composer {
     this.updateSend();
   }
 
-  /** Handles the keys the open menu owns; false leaves the key to the input. */
-  private menuKey(menu: { move(step: number): void; pickActive(): void; hide(): void }, event: KeyboardEvent): boolean {
+  private handledByMenu(menu: { move(step: number): void; pickActive(): void; hide(): void }, event: KeyboardEvent): boolean {
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
@@ -315,8 +312,8 @@ export class Composer {
       this.closeSkillMenu();
       return;
     }
-    this.skillsRead ??= this.chat.skills();
-    const skills = await this.skillsRead;
+    this.skillsForOpenMenu ??= this.chat.skills();
+    const skills = await this.skillsForOpenMenu;
     const trigger = skillTrigger(this.inputEl.value, this.inputEl.selectionStart, syntax);
     if (!trigger || this.chat.agent !== agent) {
       this.closeSkillMenu();

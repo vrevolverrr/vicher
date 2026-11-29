@@ -55,7 +55,7 @@ export class ChatSession {
     const { cwd, resume: saved, onLost, onOpen, permissionPolicy } = this.options;
     const open = async (resume?: string): Promise<AgentSession> => {
       const systemPrompt = buildSystemPrompt();
-      this.promptId = promptHash(systemPrompt);
+      this.promptId = fnv1a32(systemPrompt);
       const session = await agent.openSession({ systemPrompt, model, effort, cwd, resume, permissionPolicy });
       onOpen?.(session);
       return session;
@@ -72,9 +72,8 @@ export class ChatSession {
   }
 }
 
-/** A short name for a system prompt's exact text, so a saved turn says which prompt wrote it. */
-function promptHash(prompt: string): string {
+function fnv1a32(text: string): string {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < prompt.length; i++) hash = Math.imul(hash ^ prompt.charCodeAt(i), 0x01000193);
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
   return (hash >>> 0).toString(16).padStart(8, '0');
 }

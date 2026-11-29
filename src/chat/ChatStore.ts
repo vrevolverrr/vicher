@@ -3,6 +3,7 @@ import { isAgentId } from '@/agents/providers';
 import { decodeChoice } from '@/chat/ChatDefaults';
 import type { AgentTurn, ChatRecord, ChatSummary, ChatTurn, ReplyPart, TourStep, UserTurn } from '@/chat/ChatRecord';
 import { summarize } from '@/chat/ChatRecord';
+import { SerialQueue } from '@/chat/SerialQueue';
 import type { NoteQuote } from '@/context/NoteContext';
 import { type ChatAttachment, isImageMediaType } from '@/context/ChatAttachment';
 
@@ -25,9 +26,8 @@ const INDEX = 'index.json';
  */
 export class ChatStore {
   private index: Map<string, ChatSummary> | null = null;
-  /** Chats deleted in this session, so a turn that ends after the delete cannot bring one back. */
-  private readonly removed = new Set<string>();
-  private queue: Promise<void> = Promise.resolve();
+  private readonly tombstones = new Set<string>();
+  private readonly queue = new SerialQueue();
 
   constructor(private readonly files: ChatFiles) {}
 
@@ -39,8 +39,8 @@ export class ChatStore {
   }
 
   async save(chat: ChatRecord): Promise<void> {
-    await this.serial(async () => {
-      if (this.removed.has(chat.id)) return;
+    await this.queue.run(async () => {
+      if (this.tombstones.has(chat.id)) return;
       await this.files.write(this.path(chat.id), JSON.stringify(chat));
       const index = await this.readIndex();
       index.set(chat.id, summarize(chat));
@@ -50,9 +50,9 @@ export class ChatStore {
 
   async remove(id: string): Promise<void> {
     if (!CHAT_ID.test(id)) return;
-    await this.serial(async () => {
+    await this.queue.run(async () => {
       await this.files.remove(this.path(id));
-      this.removed.add(id);
+      this.tombstones.add(id);
       const index = await this.readIndex();
       if (index.delete(id)) await this.writeIndex(index);
     });
@@ -60,7 +60,7 @@ export class ChatStore {
 
   /** A summary of every readable chat, newest first. A file that does not decode is left out and left alone. */
   async list(): Promise<ChatSummary[]> {
-    return this.serial(async () => {
+    return this.queue.run(async () => {
       const index = await this.readIndex();
       const ids = await this.chatIds();
       const onDisk = new Set(ids);
@@ -99,13 +99,6 @@ export class ChatStore {
   async chatIds(): Promise<string[]> {
     const names = await this.files.list();
     return names.map((name) => name.replace(/\.json$/, '')).filter((id) => CHAT_ID.test(id));
-  }
-
-  /** Index updates read and then write the whole file, so they run one at a time. */
-  private serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(task);
-    this.queue = run.then(() => undefined, () => undefined);
-    return run;
   }
 
   private path(id: string): string {

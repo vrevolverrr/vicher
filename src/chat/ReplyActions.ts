@@ -6,7 +6,6 @@ const Title = z.object({ text: z.string().trim().min(1).max(80) });
 
 const Highlight = z.object({
   quote: z.string().trim().min(4).max(400),
-  // Too long a comment is cut, not refused: the student still sees where the agent pointed.
   comment: z.string().trim().transform((text) => text.slice(0, 160) || undefined).optional(),
   path: z.string().trim().min(1).max(300).optional(),
   // A bad line number costs only the tie-break, not the highlight.
@@ -87,7 +86,7 @@ export class ReplyActions {
     };
     for (const char of chunk) {
       if (char === '\n') {
-        if (this.held) {
+        if (this.holdingActionLine) {
           const action = parseActionLine(this.line);
           if (action === null) {
             text += `${this.line}\n`;
@@ -102,7 +101,7 @@ export class ReplyActions {
         continue;
       }
       this.line += char;
-      if (!this.held) text += char;
+      if (!this.holdingActionLine) text += char;
     }
     flushText();
     return parts;
@@ -110,8 +109,8 @@ export class ReplyActions {
 
   /** Ends the reply: a line still waiting for its end is an action if it is complete, else prose. */
   flush(): ShownPart[] {
-    const action = this.held ? parseActionLine(this.line) : null;
-    const text = this.held && action === null ? this.line : '';
+    const action = this.holdingActionLine ? parseActionLine(this.line) : null;
+    const text = this.holdingActionLine && action === null ? this.line : '';
     this.endLine();
     if (action && action !== 'invalid') return [{ action }];
     return text ? [{ text }] : [];
@@ -126,8 +125,7 @@ export class ReplyActions {
     this.line = '';
   }
 
-  /** A line that starts with `@` outside a fence; the fence cannot change before the line ends. */
-  private get held(): boolean {
+  private get holdingActionLine(): boolean {
     return this.line.startsWith('@') && !this.fence;
   }
 }

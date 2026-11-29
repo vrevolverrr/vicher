@@ -10,6 +10,7 @@ import { ChatSession } from '@/chat/ChatSession';
 import type { ChatStore } from '@/chat/ChatStore';
 import { applyFixes, type FigureFailure, repairFixes, repairMessage } from '@/chat/figureRepair';
 import { ReplyActions, type ShownPart } from '@/chat/ReplyActions';
+import { SerialQueue } from '@/chat/SerialQueue';
 import { messageOf } from '@/shared/messageOf';
 
 /** Asked in the turn, not the system prompt: Codex's default model skips it far more often there. */
@@ -72,29 +73,21 @@ interface Outgoing {
   resolve: (turns: AgentTurn[]) => void;
   reject: (error: Error) => void;
   deliver: (id: string) => Promise<void>;
-  /** Handed to a session, so the chat is not idle until the agent takes it in or drops it. */
-  passed: boolean;
+  inFlight: boolean;
 }
 
-interface OpenTurn {
-  turn: AgentTurn;
-  filter: Pick<ReplyActions, 'push' | 'flush'>;
-  /** Set for a hidden turn, which writes on into the saved reply and joins no turn of its own. */
-  repair?: Repair;
-  /** The chat's first agent turn, whose `@Title` line names the chat. */
-  first: boolean;
-  written?: string;
-}
+type OpenTurn =
+  | { kind: 'reply'; turn: AgentTurn; filter: ReplyActions; first: boolean; written?: string }
+  | { kind: 'repair'; turn: AgentTurn; repair: Repair };
+
+type OpenReply = Extract<OpenTurn, { kind: 'reply' }>;
 
 interface Repair {
-  /** The reply's place in the record. */
-  index: number;
-  /** The repair message's id. */
-  id: string;
+  replyIndex: number;
+  messageId: string;
   text: string;
   stopped: boolean;
-  /** Ends the wait for the hidden turn, with its reply if it completed. */
-  end: (reply?: string) => void;
+  resolveReply: (reply?: string) => void;
 }
 
 /** One chat: its record, its agent session and its turns, built from the session's events. It is the only writer of the record. */
@@ -103,27 +96,23 @@ export class Chat {
   private choices: Record<AgentId, ModelChoice>;
   private session!: ChatSession;
   private current: AgentId;
-  /** The session the last message went to: what Stop and a task's stop act on. */
-  private target: AgentSession | null = null;
-  /** The agent session of the chat's own session, once open. */
-  private liveSession: AgentSession | null = null;
+  private lastSentSession: AgentSession | null = null;
+  private ownSession: AgentSession | null = null;
   private view: ChatView | null = null;
   private readonly outgoing = new Map<string, Outgoing>();
   private answered: { index: number; resolve: (turns: AgentTurn[]) => void }[] = [];
   private held: string[] = [];
-  /** Hands messages to the session one at a time, so they reach it in send order. */
-  private outbox: Promise<void> = Promise.resolve();
+  private readonly outbox = new SerialQueue();
   private writingTurn: OpenTurn | null = null;
   private cliTurn = false;
-  /** The message the agent last took in; a highlight that names no note points at its note. */
-  private context: ChatContext | undefined;
+  private takenNotePath: string | undefined;
   private tasks: readonly BackgroundTask[] = [];
   private titleAsked: boolean;
   private idleWaiters: (() => void)[] = [];
   private settleWaiters: (() => void)[] = [];
-  private holding = 0;
-  /** The last save; the store writes one at a time, so it ends after every earlier one. */
-  private saving: Promise<void> = Promise.resolve();
+  private replacing = 0;
+  /** The store saves in order, so this ends after every earlier save. */
+  private lastSave: Promise<void> = Promise.resolve();
   private titling: Promise<void> = Promise.resolve();
   private restartAtIdle = false;
   private switching = false;
@@ -182,10 +171,15 @@ export class Chat {
       const text = await turnText(context, { skillSyntax: agent.skillSyntax, fileMention: agent.fileMention, root: this.deps.cwd });
       const asked = !this.titleAsked && !session.title;
       this.titleAsked = true;
-      this.target = session;
+      this.lastSentSession = session;
       this.chat = { ...this.chat, sessionId: session.id };
       session.send({ id, text: asked ? `${text}\n\n${TITLE_REQUEST}` : text, images: turnImages(context.attachments, this.deps.cwd) });
     });
+  }
+
+  /** Sends like `send`, for a caller that does not wait: a dropped message still reaches the view as `dropped`. */
+  submit(context: ChatContext): void {
+    this.send(context).catch(() => undefined);
   }
 
   /** Sends `context` to a session the caller made, whose events the chat records as it does its own session's. */
@@ -193,7 +187,7 @@ export class Chat {
     return this.enqueue(context, async (id) => {
       const unsubscribe = session.subscribe((event) => this.receive(event, undefined));
       void this.whenSettled().then(unsubscribe);
-      this.target = session;
+      this.lastSentSession = session;
       session.send({ id, text: context.message });
     });
   }
@@ -206,11 +200,11 @@ export class Chat {
   /** Ends the running CLI turn, with any message already taken into it. Pending messages still run; background tasks keep running. */
   stop(): void {
     if (this.repair) this.repair.stopped = true;
-    this.target?.interrupt();
+    this.lastSentSession?.interrupt();
   }
 
   async stopTask(id: string): Promise<void> {
-    await this.target?.stopTask(id);
+    await this.lastSentSession?.stopTask(id);
   }
 
   /** Saves the choice. The same agent takes it from its next turn; another agent gets a new session, without the old conversation, once the chat is idle. */
@@ -220,8 +214,8 @@ export class Chat {
     await this.changing(async () => {
       await this.deps.defaults.setChoice(agent, choice);
       if (this.closed) return;
-      if (agent === this.current) return this.apply(choice);
-      await this.whileHolding(async () => {
+      if (agent === this.current) return this.applyChoice(choice);
+      await this.whileReplacing(async () => {
         await this.deps.defaults.setAgent(agent);
         if (this.closed) return;
         this.current = agent;
@@ -229,7 +223,7 @@ export class Chat {
         this.events.switched();
         this.events.changed();
         const closed = this.replaceSession(agent);
-        await this.saveIfKept();
+        await this.saveUnlessEmpty();
         void this.upgradeChoice();
         await closed;
       });
@@ -243,7 +237,7 @@ export class Chat {
     this.events.changed();
     try {
       const restarted = this.restart();
-      await this.saveIfKept();
+      await this.saveUnlessEmpty();
       await restarted;
     } catch (error) {
       this.events.warn(`Could not change the permission policy: ${messageOf(error)}`);
@@ -267,7 +261,7 @@ export class Chat {
    */
   async restart(): Promise<void> {
     if (this.closed || !this.session) return;
-    await this.whileHolding(() => this.replaceSession(this.current, this.chat.sessionId));
+    await this.whileReplacing(() => this.replaceSession(this.current, this.chat.sessionId));
   }
 
   async close(): Promise<void> {
@@ -277,18 +271,14 @@ export class Chat {
     for (const { reject } of this.outgoing.values()) reject(error);
     this.outgoing.clear();
     this.held = [];
-    // The closed session emits nothing more, so the turn it was running ends here, shown even with no output.
-    if (this.writingTurn || this.cliTurn) {
-      this.startTurn(this.session?.promptId);
-      this.closeTurn('interrupted');
-    }
-    this.repair?.end();
+    if (this.writingTurn || this.cliTurn) this.endTurn('interrupted', this.session?.promptId);
+    this.repair?.resolveReply();
     this.repair = null;
     this.cliTurn = false;
     this.checkIdle();
-    await this.outbox;
+    await this.outbox.idle();
     await this.titling;
-    await this.saving;
+    await this.lastSave;
     await this.session?.close();
   }
 
@@ -296,8 +286,8 @@ export class Chat {
     if (this.closed) return Promise.reject(new Error('The chat is closed'));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
-      const queued = this.cliTurn || this.outgoing.size > 0 || this.holding > 0;
-      this.outgoing.set(id, { context, resolve, reject, deliver, passed: false });
+      const queued = this.cliTurn || this.outgoing.size > 0 || this.replacing > 0 || this.repair !== null;
+      this.outgoing.set(id, { context, resolve, reject, deliver, inFlight: false });
       this.hasFailed = false;
       this.view?.pending(id, context, queued);
       this.held.push(id);
@@ -306,16 +296,15 @@ export class Chat {
     });
   }
 
-  /** Hands held messages to the session, unless it is being replaced or a repair runs. */
   private flush(): void {
-    if (this.holding) return;
+    if (this.replacing || this.repair) return;
     const ids = this.held;
     this.held = [];
     for (const id of ids) {
       const entry = this.outgoing.get(id);
       if (!entry) continue;
-      entry.passed = true;
-      this.outbox = this.outbox.then(() => entry.deliver(id)).catch((error: unknown) => {
+      entry.inFlight = true;
+      void this.outbox.run(() => entry.deliver(id)).catch((error: unknown) => {
         this.hasFailed = true;
         this.events.notice(`Could not send this message: ${messageOf(error)}`);
         this.receive({ type: 'dropped', ids: [id], error: messageOf(error) }, undefined);
@@ -323,17 +312,16 @@ export class Chat {
     }
   }
 
-  /** Records one of the session's events; `prompt` names the system prompt the session runs under. */
-  private receive(event: AgentEvent, prompt: string | undefined): void {
+  private receive(event: AgentEvent, promptId: string | undefined): void {
     if (this.closed) return;
-    const before = this.status();
+    const before = this.changeKey();
     switch (event.type) {
       case 'user':
-        if (event.id === this.repair?.id) this.repairTaken(this.repair);
+        if (event.id === this.repair?.messageId) this.repairTaken(this.repair);
         else this.taken(event.id);
         break;
       case 'dropped':
-        if (this.repair && event.ids.includes(this.repair.id)) this.repair.end();
+        if (this.repair && event.ids.includes(this.repair.messageId)) this.repair.resolveReply();
         for (const id of event.ids) {
           const entry = this.outgoing.get(id);
           if (!entry) continue;
@@ -343,27 +331,28 @@ export class Chat {
         }
         break;
       case 'text': {
-        const open = this.writing(prompt);
-        this.show(open, open.filter.push(event.delta));
+        const open = this.openTurnForOutput(promptId);
+        if (open.kind === 'repair') open.repair.text += event.delta;
+        else this.show(open, open.filter.push(event.delta));
         break;
       }
       case 'tool': {
-        const open = this.writing(prompt);
+        const open = this.openTurnForOutput(promptId);
         open.turn = recordEvent(open.turn, event);
         this.view?.tool(event);
         break;
       }
       case 'thinking':
-        if (!this.writing(prompt).repair) this.view?.thinking();
+        if (this.openTurnForOutput(promptId).kind === 'reply') this.view?.thinking();
         break;
       case 'approval': {
-        this.writing(prompt);
+        this.openTurnForOutput(promptId);
         const asked = this.view?.approve(event.request, event.signal) ?? Promise.resolve(false);
         void asked.then(event.answer, () => event.answer(false));
         break;
       }
       case 'question': {
-        this.writing(prompt);
+        this.openTurnForOutput(promptId);
         const asked = this.view?.ask(event.questions, event.signal) ?? Promise.resolve(undefined);
         void asked.then(event.answer, () => event.answer(undefined));
         break;
@@ -375,16 +364,12 @@ export class Chat {
         this.view?.notice(event);
         break;
       case 'done': {
-        const hidden = this.writingTurn?.repair;
+        const repairTurn = this.writingTurn?.kind === 'repair';
         this.cliTurn = false;
         if (event.detail) console.error(`Vicher: ${event.error ?? 'the agent failed'}\n${event.detail}`);
-        if (this.writingTurn || event.status !== 'completed') {
-          this.startTurn(prompt);
-          this.closeTurn(event.status, event.error);
-        }
+        if (this.writingTurn || event.status !== 'completed') this.endTurn(event.status, promptId, event.error);
         if (event.status === 'failed') {
-          // A failed repair is a figure's failure, which its error card shows.
-          if (!hidden) this.hasFailed = true;
+          if (!repairTurn) this.hasFailed = true;
           // The CLI may have died with the turn, which Chat cannot see, so a new process resumes the conversation.
           this.restartAtIdle = true;
         }
@@ -396,18 +381,17 @@ export class Chat {
         break;
     }
     this.checkIdle();
-    if (this.status() !== before) this.events.changed();
+    if (this.changeKey() !== before) this.events.changed();
   }
 
-  /** What `changed` reports on. */
-  private status(): string {
+  private changeKey(): string {
     return `${this.running} ${this.hasFailed} ${this.tasks.map(({ id }) => id).join()}`;
   }
 
   private taken(id: string): void {
     const entry = this.outgoing.get(id);
     if (!entry) return;
-    if (this.writingTurn) this.closeTurn('steered');
+    if (this.writingTurn) this.endTurn('steered');
     this.outgoing.delete(id);
     const { context } = entry;
     const turn: UserTurn = {
@@ -426,26 +410,25 @@ export class Chat {
     });
     this.answered.push({ index: this.chat.turns.length - 1, resolve: entry.resolve });
     this.cliTurn = true;
-    this.context = context;
+    this.takenNotePath = context.note?.path;
     this.view?.user(id, turn);
   }
 
-  /** The agent turn being written, opened if none is: the agent is writing, so a CLI turn runs. */
-  private writing(prompt: string | undefined): OpenTurn {
+  private openTurnForOutput(promptId: string | undefined): OpenTurn {
     this.cliTurn = true;
-    return this.startTurn(prompt);
+    return this.startTurn(promptId);
   }
 
-  private startTurn(prompt: string | undefined): OpenTurn {
+  private startTurn(promptId: string | undefined): OpenTurn {
     if (!this.writingTurn) {
       const first = !this.chat.turns.some((turn) => turn.role === 'agent');
-      this.writingTurn = { turn: { role: 'agent', parts: [], status: 'interrupted', at: 0, ...(prompt ? { prompt } : {}) }, filter: new ReplyActions(), first };
+      this.writingTurn = { kind: 'reply', turn: { role: 'agent', parts: [], status: 'interrupted', at: 0, ...(promptId ? { prompt: promptId } : {}) }, filter: new ReplyActions(), first };
       this.view?.agentStart();
     }
     return this.writingTurn;
   }
 
-  private show(open: OpenTurn, parts: ShownPart[]): void {
+  private show(open: OpenReply, parts: ShownPart[]): void {
     for (const part of parts) {
       if ('text' in part) {
         open.turn = recordEvent(open.turn, { type: 'text', delta: part.text });
@@ -453,7 +436,7 @@ export class Chat {
       } else if (part.action.name === 'Title') {
         if (open.first) open.written ??= part.action.params.text;
       } else {
-        const path = part.action.params.path ?? this.context?.note?.path;
+        const path = part.action.params.path ?? this.takenNotePath;
         if (!path) continue;
         const step: TourStep = { ...part.action.params, path };
         open.turn = addPart(open.turn, { type: 'highlight', step });
@@ -462,16 +445,16 @@ export class Chat {
     }
   }
 
-  private closeTurn(status: AgentTurnStatus | TurnStatus, error?: string): void {
-    const open = this.writingTurn!;
-    this.show(open, open.filter.flush());
-    this.writingTurn = null;
-    const { repair } = open;
-    if (repair) {
-      this.changeTurn(repair.index, () => open.turn);
-      repair.end(status === 'completed' ? repair.text : undefined);
+  private endTurn(status: AgentTurnStatus | TurnStatus, promptId?: string, error?: string): void {
+    const open = this.startTurn(promptId);
+    if (open.kind === 'repair') {
+      this.writingTurn = null;
+      this.changeTurn(open.repair.replyIndex, () => open.turn);
+      open.repair.resolveReply(status === 'completed' ? open.repair.text : undefined);
       return;
     }
+    this.show(open, open.filter.flush());
+    this.writingTurn = null;
     const turn: AgentTurn = { ...open.turn, status, ...(error ? { error } : {}), at: Date.now() };
     this.commit({ ...this.chat, turns: [...this.chat.turns, turn] });
     const index = this.chat.turns.length - 1;
@@ -483,7 +466,7 @@ export class Chat {
 
   private mayRepair(status: AgentTurnStatus): boolean {
     return status === 'completed' && !this.repair && this.view !== null && !this.tasks.length
-      && this.target === this.liveSession && !this.passing && !this.continuesSteered;
+      && this.lastSentSession === this.ownSession && !this.anyInFlight && !this.continuesSteered;
   }
 
   /** The last reply continues a steered one. The CLI may count the two as one reply, so a figure number could name the wrong figure. */
@@ -494,9 +477,8 @@ export class Chat {
 
   /** Set in the tick the reply ends, so the chat never reads as idle between the reply and its repair. */
   private startRepair(index: number): void {
-    const repair: Repair = { index, id: crypto.randomUUID(), text: '', stopped: false, end: () => undefined };
+    const repair: Repair = { replyIndex: index, messageId: crypto.randomUUID(), text: '', stopped: false, resolveReply: () => undefined };
     this.repair = repair;
-    this.holding++;
     void this.runRepair(repair, this.view!);
   }
 
@@ -518,28 +500,26 @@ export class Chat {
     const fixes = repairFixes(reply, failures);
     if (!fixes) return;
     const drawn = await view.repair(fixes);
-    if (attached()) this.changeTurn(repair.index, (turn) => applyFixes(turn, drawn));
+    if (attached()) this.changeTurn(repair.replyIndex, (turn) => applyFixes(turn, drawn));
   }
 
   private hiddenTurn(repair: Repair, failures: readonly FigureFailure[]): Promise<string | undefined> {
     return new Promise((resolve) => {
-      repair.end = resolve;
-      this.target?.send({ id: repair.id, text: repairMessage(failures) });
+      repair.resolveReply = resolve;
+      this.lastSentSession?.send({ id: repair.messageId, text: repairMessage(failures) });
     });
   }
 
   private repairTaken(repair: Repair): void {
-    if (this.writingTurn) this.closeTurn('steered');
-    const filter = { push: (delta: string): ShownPart[] => { repair.text += delta; return []; }, flush: (): ShownPart[] => [] };
-    this.writingTurn = { turn: this.chat.turns[repair.index] as AgentTurn, filter, first: false, repair };
+    if (this.writingTurn) this.endTurn('steered');
+    this.writingTurn = { kind: 'repair', turn: this.chat.turns[repair.replyIndex] as AgentTurn, repair };
     this.cliTurn = true;
     // A Stop before this was ignored: the CLI interrupts only a running turn.
-    if (repair.stopped) this.target?.interrupt();
+    if (repair.stopped) this.lastSentSession?.interrupt();
   }
 
   private endRepair(): void {
     this.repair = null;
-    this.holding--;
     // After the repair clears, so the view does not read as working and draw a waiting line for one tick.
     this.view?.settle();
     // Before the flush, so a restart at idle holds the waiting messages for the new session.
@@ -553,7 +533,7 @@ export class Chat {
   }
 
   private async retitle(written: string | undefined): Promise<void> {
-    const title = (await this.liveSession?.title?.().catch(() => undefined)) ?? written;
+    const title = (await this.ownSession?.title?.().catch(() => undefined)) ?? written;
     if (!title || title === this.chat.title) return;
     this.commit({ ...this.chat, title });
   }
@@ -561,16 +541,15 @@ export class Chat {
   private commit(next: ChatRecord): void {
     this.chat = { ...next, updatedAt: Date.now() };
     const saved = this.chat;
-    this.saving = this.deps.store.save(saved).catch((error: unknown) => this.events.warn(`Could not save this chat: ${messageOf(error)}`));
+    this.lastSave = this.deps.store.save(saved).catch((error: unknown) => this.events.warn(`Could not save this chat: ${messageOf(error)}`));
   }
 
   private get idle(): boolean {
-    return !this.repair && !this.cliTurn && !this.passing;
+    return !this.repair && !this.cliTurn && !this.anyInFlight;
   }
 
-  /** A message is on its way to the agent. */
-  private get passing(): boolean {
-    return [...this.outgoing.values()].some(({ passed }) => passed);
+  private get anyInFlight(): boolean {
+    return [...this.outgoing.values()].some(({ inFlight }) => inFlight);
   }
 
   private checkIdle(): void {
@@ -603,22 +582,22 @@ export class Chat {
     return (this.idle && !this.tasks.length) || this.closed ? Promise.resolve() : new Promise((resolve) => this.settleWaiters.push(resolve));
   }
 
-  private async whileHolding(work: () => Promise<void>): Promise<void> {
-    this.holding++;
+  private async whileReplacing(work: () => Promise<void>): Promise<void> {
+    this.replacing++;
     try {
       await this.whenIdle();
       await work();
     } finally {
-      this.holding--;
-      if (!this.holding && !this.closed) this.flush();
+      this.replacing--;
+      if (!this.closed) this.flush();
     }
   }
 
   private replaceSession(agent: AgentId, resume?: string): Promise<void> {
     const previous = this.session as ChatSession | undefined;
     this.restartAtIdle = false;
-    this.liveSession = null;
-    this.target = null;
+    this.ownSession = null;
+    this.lastSentSession = null;
     const session: ChatSession = new ChatSession(this.deps.agents[agent], () => this.choice(agent), {
       cwd: this.deps.cwd,
       resume,
@@ -628,7 +607,7 @@ export class Chat {
       },
       onOpen: (opened) => {
         if (this.session !== session) return;
-        this.liveSession = opened;
+        this.ownSession = opened;
         opened.subscribe((event) => {
           if (this.session === session) this.receive(event, session.promptId);
         });
@@ -653,30 +632,28 @@ export class Chat {
     const agent = this.current;
     const choice = this.choices[agent];
     const latest = (await this.models(agent)).find((option) => option.name === choice.name);
-    // A pick made while the list loaded wins over the upgrade.
-    if (!latest || latest.id === choice.model || this.choices[agent] !== choice) return;
+    const pickedMeanwhile = this.choices[agent] !== choice;
+    if (!latest || latest.id === choice.model || pickedMeanwhile) return;
     if (this.closed || this.switching || agent !== this.current) return;
     const next = { ...choice, model: latest.id };
     await this.changing(async () => {
-      // Opening a chat is not a pick: the default moves only when it held the same old model.
-      if (this.deps.defaults.choice(agent).model === choice.model) await this.deps.defaults.setChoice(agent, next);
+      const defaultHeldOldModel = this.deps.defaults.choice(agent).model === choice.model;
+      if (defaultHeldOldModel) await this.deps.defaults.setChoice(agent, next);
       if (this.closed) return;
-      await this.apply(next);
+      await this.applyChoice(next);
     });
   }
 
-  /** The chat's agent takes `choice` from its next turn. */
-  private async apply(choice: ModelChoice): Promise<void> {
+  private async applyChoice(choice: ModelChoice): Promise<void> {
     this.choices = { ...this.choices, [this.current]: choice };
     this.chat = { ...this.chat, choice };
     this.events.changed();
     await this.session.setModel(choice);
     if (this.closed) return;
-    await this.saveIfKept();
+    await this.saveUnlessEmpty();
   }
 
-  /** An empty chat is not saved yet; its first turn saves what it holds. */
-  private async saveIfKept(): Promise<void> {
+  private async saveUnlessEmpty(): Promise<void> {
     if (this.chat.turns.length) await this.deps.store.save(this.chat);
   }
 

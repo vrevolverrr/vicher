@@ -49,8 +49,7 @@ export class ChatPane extends Component {
   private waiting: { el: HTMLElement; group: ReturnType<typeof ToolGroup> } | null = null;
   private turnEl: HTMLElement | null = null;
   private reply: { el: HTMLElement; view: ReturnType<typeof ReplyView> } | null = null;
-  /** The reply that ended and is not settled yet: a figure repair may still change it. */
-  private ending: ReturnType<typeof ReplyView> | null = null;
+  private unsettledReply: ReturnType<typeof ReplyView> | null = null;
   private detach: (() => void) | null = null;
   private markdown!: MarkdownContentRenderer;
   private replyMarkdown!: MarkdownTarget;
@@ -204,26 +203,24 @@ export class ChatPane extends Component {
     this.markdown.dispose();
   }
 
-  /** Sends `message` as the student's next message, for a visual that writes one (a quiz answer). False once the chat is closed. */
-  private ask(message: string): boolean {
+  private sendFromVisual(message: string): boolean {
     if (this.closed) return false;
     const { note } = this.composer.document.read();
-    this.run({ message, attachments: [], ...(note ? { note } : {}) });
+    this.submit({ message, attachments: [], ...(note ? { note } : {}) });
     return true;
   }
 
   private send(): void {
     if ((!this.composer.message && !this.composer.hasAttachments) || this.closed) return;
     const message = this.composer.message;
-    this.run({ message, attachments: this.composer.take(), ...this.composer.document.read() });
+    this.submit({ message, attachments: this.composer.take(), ...this.composer.document.read() });
   }
 
-  private run(context: ChatContext): void {
+  private submit(context: ChatContext): void {
     const { document } = this.composer;
     this.sourcePath = document.path;
     if (context.selection) document.sent(context.selection);
-    // A dropped message is drawn as not sent; nothing else waits on it.
-    this.chat.send(context).catch(() => undefined);
+    this.chat.submit(context);
   }
 
   private chatView(): ChatView {
@@ -248,9 +245,7 @@ export class ChatPane extends Component {
         this.queued.delete(id);
         if (!queued) return;
         queued.labelEl?.remove();
-        // Bubbles still queued stay below the one taken in, so they keep their send order.
-        const next = this.firstQueued();
-        if (next && next.compareDocumentPosition(queued.turnEl) & Node.DOCUMENT_POSITION_FOLLOWING) this.messagesEl.insertBefore(queued.turnEl, next);
+        this.placeBeforeQueued(queued.turnEl);
         this.turnEl = queued.turnEl;
         this.syncWaiting();
       },
@@ -271,7 +266,7 @@ export class ChatPane extends Component {
       },
       agentStart: () => this.openReply(),
       appendText: (delta) => reply().appendText(delta),
-      tool: (part) => (this.reply?.view ?? this.ending ?? reply()).tool(part),
+      tool: (part) => (this.reply?.view ?? this.unsettledReply ?? reply()).tool(part),
       thinking: () => reply().thinking(),
       notice: (event) => this.tasks.notice(event),
       usage: (used, window) => this.composer.meter.set(used, window),
@@ -285,43 +280,44 @@ export class ChatPane extends Component {
         if (!this.reply) this.openReply();
         const { el, view } = this.reply!;
         this.reply = null;
-        view.finish(turn.at, this.feedback(index), this.runText(el));
-        if (repairing) this.ending = view;
+        view.finish(turn.at, this.feedback(index), this.allRepliesText(el));
+        if (repairing) this.unsettledReply = view;
         else view.settle();
         this.syncWaiting();
         this.showStatus(el, turn);
         this.unread = !this.host.active();
         this.refreshTab();
       },
-      failures: () => this.ending!.failures(),
-      repair: (fixes) => this.ending!.repair(fixes),
+      failures: () => this.unsettledReply!.failures(),
+      repair: (fixes) => this.unsettledReply!.repair(fixes),
       settle: () => {
-        this.ending?.settle();
-        this.ending = null;
+        this.unsettledReply?.settle();
+        this.unsettledReply = null;
         this.syncWaiting();
       },
       background: (tasks) => this.tasks.set(tasks),
     };
   }
 
-  private firstQueued(): HTMLElement | undefined {
-    return [...this.queued.values()].map(({ turnEl }) => turnEl).find((el) => el.isConnected);
+  private placeBeforeQueued(el: HTMLElement): void {
+    const next = [...this.queued.values()].map(({ turnEl }) => turnEl).find((queued) => queued.isConnected);
+    if (next && next.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) this.messagesEl.insertBefore(el, next);
   }
 
   private openReply(): HTMLElement {
     let turnEl = this.turnEl;
     if (!turnEl) {
       turnEl = this.turnEl = this.messagesEl.createDiv({ cls: 'vicher-turn' });
-      this.messagesEl.insertBefore(turnEl, this.firstQueued() ?? null);
+      this.placeBeforeQueued(turnEl);
     }
-    const { replyEl, reply } = this.addReply(turnEl, true, this.waiting !== null);
+    const { replyEl, reply } = this.addReply(turnEl, this.waiting ? 'handover' : 'live');
     this.reply = { el: replyEl, view: reply };
     this.syncWaiting();
     return replyEl;
   }
 
   private syncWaiting(): void {
-    const show = this.chat.running && !this.reply && !this.ending;
+    const show = this.chat.running && !this.reply && !this.unsettledReply;
     if (show && !this.waiting) {
       const el = this.messagesEl.createDiv({ cls: 'vicher-turn is-waiting' });
       const target = el.createDiv({ cls: 'vicher-reply markdown-rendered' });
@@ -381,37 +377,31 @@ export class ChatPane extends Component {
     this.turnEl = this.drawUser(turn.message, turn.quote, turn.attachments);
   }
 
-  /**
-   * Adds a reply last under a message. An agent turn right after another, as Claude writes when a background task ends,
-   * continues the same reply: only the last one keeps its time, copy and thumbs. `live` is true for a reply being
-   * written, false for a saved one drawn again; `handover` is true when its working line replaces one already on screen.
-   */
-  private addReply(turnEl: HTMLElement, live: boolean, handover = false): { replyEl: HTMLElement; reply: ReturnType<typeof ReplyView> } {
+  private addReply(turnEl: HTMLElement, mode: 'replay' | 'live' | 'handover'): { replyEl: HTMLElement; reply: ReturnType<typeof ReplyView> } {
     for (const earlier of turnEl.querySelectorAll(':scope > .vicher-reply')) earlier.addClass('is-continued');
     const replyEl = turnEl.createDiv({ cls: 'vicher-reply markdown-rendered' });
     const reply = mount(ReplyView, {
       target: replyEl,
-      props: { markdown: this.replyMarkdown, walkthrough: this.walkthrough, ask: (message: string) => this.ask(message), copyRefused, live, handover },
+      props: { markdown: this.replyMarkdown, walkthrough: this.walkthrough, ask: (message: string) => this.sendFromVisual(message), copyRefused, live: mode !== 'replay', handover: mode === 'handover' },
     });
     this.replies.set(replyEl, reply);
     return { replyEl, reply };
   }
 
-  /** What the copy button of the reply ending a run copies: the text of every reply under the same message. */
-  private runText(replyEl: HTMLElement): () => string {
+  private allRepliesText(replyEl: HTMLElement): () => string {
     return () => [...(replyEl.parentElement?.querySelectorAll<HTMLElement>(':scope > .vicher-reply') ?? [])]
       .map((el) => this.replies.get(el)?.text() ?? '').filter(Boolean).join('\n\n');
   }
 
   private replayReply(turn: AgentTurn, index: number): void {
     if (!this.turnEl) this.turnEl = this.messagesEl.createDiv({ cls: 'vicher-turn' });
-    const { replyEl, reply } = this.addReply(this.turnEl, false);
+    const { replyEl, reply } = this.addReply(this.turnEl, 'replay');
     for (const part of turn.parts) {
       if (part.type === 'text') reply.appendText(part.text);
       else if (part.type === 'highlight') reply.highlight(part.step);
       else reply.tool(part);
     }
-    reply.finish(turn.at, this.feedback(index, turn.rating), this.runText(replyEl));
+    reply.finish(turn.at, this.feedback(index, turn.rating), this.allRepliesText(replyEl));
     reply.settle();
     this.showStatus(replyEl, turn);
   }
