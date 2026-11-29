@@ -83,8 +83,12 @@
     const header = root.parentElement!.getBoundingClientRect();
     const anchor = button.getBoundingClientRect();
     title.style.maxWidth = `${Math.min(280, header.width)}px`;
-    title.style.left = `${Math.max(header.left, Math.min(anchor.left, header.right - title.offsetWidth))}px`;
-    title.style.top = `${anchor.bottom + 4}px`;
+    // The leaf's `contain: strict` makes it the containing block of this fixed title, so window coordinates are offset
+    // by the leaf's origin.
+    title.setCssProps({ left: '0px', top: '0px' });
+    const origin = title.getBoundingClientRect();
+    title.style.left = `${Math.max(header.left, Math.min(anchor.left, header.right - title.offsetWidth)) - origin.left}px`;
+    title.style.top = `${anchor.bottom + 4 - origin.top}px`;
   }
 </script>
 

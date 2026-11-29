@@ -9,14 +9,14 @@ import type * as Pele from 'pele';
 
 import { diagramMath } from '@/renderer/mermaid/obsidian/diagramMath';
 
-vi.mock('obsidian', () => ({ renderMath: vi.fn() }));
+vi.mock('obsidian', () => ({ renderMath: vi.fn(), finishRenderMath: vi.fn(async () => undefined) }));
 
 // Pele is ESM only; the global build is the script Obsidian ships and Vicher loads.
 // The script is strict, so its top-level `var pele` stays local to eval; a script tag would make it global.
 window.eval(`${readFileSync(path.join(process.cwd(), 'node_modules/pele/dist/pele.global.js'), 'utf8')};window.pele = pele;`);
 const { render } = (window as unknown as { pele: typeof Pele }).pele;
 
-const FORMULA = '<mjx-container><svg viewBox="0 0 10 5"><path d="M0 0"/></svg></mjx-container>';
+const FORMULA = '<mjx-container class="MathJax" jax="CHTML"><mjx-math class="TEX-N"><mjx-mi><mjx-c class="mjx-c1D465">x</mjx-c></mjx-mi></mjx-math></mjx-container>';
 
 /** jsdom does no layout, so the formula's measured box is set by hand. */
 function drawsFormulaAs(width: number, height: number): void {
@@ -40,13 +40,12 @@ afterEach(() => {
 });
 
 describe('diagramMath', () => {
-  it('hands Pele the formula as sized SVG markup', () => {
+  it('hands Pele the formula as sized HTML', () => {
     drawsFormulaAs(30, 14);
 
     const markup = diagramMath('x^2', 14);
 
-    expect(markup).toMatchObject({ width: 30, height: 14 });
-    expect(markup).toMatchObject({ svg: expect.stringContaining('width="30"') });
+    expect(markup).toMatchObject({ width: 30, height: 14, html: expect.stringContaining('<mjx-c class="mjx-c1D465">x</mjx-c>') });
   });
 
   it('draws the formula at the label font size, and leaves nothing in the page', () => {
@@ -65,45 +64,40 @@ describe('diagramMath', () => {
     expect(document.body.children).toHaveLength(0);
   });
 
-  function drawsSvg(svg: string): void {
+  function draws(html: string): void {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 30, height: 14 } as DOMRect);
     (renderMath as Mock).mockImplementation(() => {
       const holder = document.createElement('div');
-      holder.innerHTML = `<mjx-container>${svg}</mjx-container>`;
+      holder.innerHTML = `<mjx-container class="MathJax" jax="CHTML">${html}</mjx-container>`;
       return holder.firstElementChild;
     });
   }
 
   it.each([
-    ['a link', '<svg viewBox="0 0 10 5"><a href="https://example.com"><path d="M0 0"/></a></svg>'],
-    ['a script', '<svg viewBox="0 0 10 5"><script>alert(1)</script></svg>'],
-    ['an image', '<svg viewBox="0 0 10 5"><image href="https://example.com/x.png"/></svg>'],
-    ['a style element', '<svg viewBox="0 0 10 5"><style>path { fill: url(https://example.com/x) }</style><path d="M0 0"/></svg>'],
-    ['embedded HTML', '<svg viewBox="0 0 10 5"><foreignObject><div>x</div></foreignObject></svg>'],
-    ['a paint from elsewhere', '<svg viewBox="0 0 10 5"><path d="M0 0" fill="url(https://example.com/x#p)"/></svg>'],
-    ['a glyph from elsewhere', '<svg viewBox="0 0 10 5"><use href="https://example.com/x.svg#g"/></svg>'],
-  ])('leaves the span as text when the formula carries %s', (_, svg) => {
-    drawsSvg(svg);
+    ['a link', '<mjx-math><a href="https://example.com"><mjx-mi>x</mjx-mi></a></mjx-math>'],
+    ['a script', '<mjx-math><script>alert(1)</script></mjx-math>'],
+    ['an image', '<mjx-math><img src="https://example.com/x.png"></mjx-math>'],
+    ['a style element', '<mjx-math><style>mjx-mi { background: url(https://example.com/x) }</style></mjx-math>'],
+    ['a fetch in a style', '<mjx-math style="background: url(https://example.com/x)"><mjx-mi>x</mjx-mi></mjx-math>'],
+    ['a fixed box', '<mjx-math style="position: fixed; inset: 0"><mjx-mi>x</mjx-mi></mjx-math>'],
+    ['a fetch through image-set', '<mjx-math style="background-image: image-set(&quot;https://example.com/x&quot; 1x)"><mjx-mi>x</mjx-mi></mjx-math>'],
+    ['an escaped url', '<mjx-math style="background: u\\72l(https://example.com/x)"><mjx-mi>x</mjx-mi></mjx-math>'],
+    ['a sticky box written with a comment', '<mjx-math style="position:/**/sticky"><mjx-mi>x</mjx-mi></mjx-math>'],
+  ])('leaves the span as text when the formula carries %s', (_, html) => {
+    draws(html);
 
     expect(diagramMath('\\href{https://example.com}{x}', 14)).toBeNull();
   });
 
-  it('drops styles, classes and event handlers, and keeps the drawing and its own glyph references', () => {
-    drawsSvg('<svg viewBox="0 0 10 5" style="vertical-align: -1ex" onload="alert(1)"><defs><path id="MJX-1-TEX-N-78" d="M1 1"/></defs>'
-      + '<g class="evil" style="position: fixed" fill="currentColor"><use xlink:href="#MJX-1-TEX-N-78" onclick="alert(1)"/></g></svg>');
+  it('drops event handlers, ids and classes that are not MathJax\'s own, and keeps its layout', () => {
+    draws('<mjx-math id="app-header" class="TEX-N evil" style="vertical-align: -0.284em" onclick="alert(1)"><mjx-mi><mjx-c class="mjx-c1D465">x</mjx-c></mjx-mi></mjx-math>');
 
-    const markup = diagramMath('x', 14) as { svg: string };
+    const { html } = diagramMath('x', 14) as { html: string };
 
-    expect(markup.svg).toContain('id="MJX-1-TEX-N-78"');
-    expect(markup.svg).toContain('xlink:href="#MJX-1-TEX-N-78"');
-    expect(markup.svg).toContain('fill="currentColor"');
-    expect(markup.svg).not.toMatch(/style|class|onload|onclick/);
-  });
-
-  it('drops an id that is not one of the formula\'s own', () => {
-    drawsSvg('<svg viewBox="0 0 10 5"><path id="app-header" d="M0 0"/></svg>');
-
-    expect((diagramMath('x', 14) as { svg: string }).svg).not.toContain('app-header');
+    expect(html).toContain('class="TEX-N"');
+    expect(html).toContain('style="vertical-align: -0.284em"');
+    expect(html).toContain('class="mjx-c1D465"');
+    expect(html).not.toMatch(/evil|onclick|app-header/);
   });
 
   it('leaves the span as text when the formula has no size or the engine fails', () => {
@@ -124,7 +118,7 @@ describe('a diagram drawn by Pele with diagramMath', () => {
 
     const { svg } = render('flowchart LR\n  A["Variance $$\\sigma^2$$"] --> B[Next]', { math: diagramMath });
 
-    expect(svg).toContain('<path d="M0 0"');
+    expect(svg).toContain('<mjx-c class="mjx-c1D465">x</mjx-c>');
     expect(svg).not.toContain('$$');
   });
 });

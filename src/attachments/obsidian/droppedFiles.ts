@@ -40,7 +40,7 @@ export async function readDrop(app: App, dataTransfer: DataTransfer | null): Pro
 export function dragCarriesFiles(app: App, dataTransfer: DataTransfer | null): boolean {
   if (dataTransfer?.types.includes('Files')) return true;
   const type = dragged(app)?.type;
-  return type === 'file' || type === 'files';
+  return type === 'file' || type === 'files' || type === 'folder';
 }
 
 export function imageFiles(files: ArrayLike<File> | null | undefined): File[] {
