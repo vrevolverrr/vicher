@@ -103,6 +103,8 @@ export class Chat {
   private answered: { index: number; resolve: (turns: AgentTurn[]) => void }[] = [];
   private held: string[] = [];
   private readonly outbox = new SerialQueue();
+  /** Agent, model and permission changes; one made during another applies after it, so the student's last pick wins. */
+  private readonly changes = new SerialQueue();
   private writingTurn: OpenTurn | null = null;
   private cliTurn = false;
   private takenNotePath: string | undefined;
@@ -115,7 +117,6 @@ export class Chat {
   private lastSave: Promise<void> = Promise.resolve();
   private titling: Promise<void> = Promise.resolve();
   private restartAtIdle = false;
-  private switching = false;
   private closed = false;
   private hasFailed = false;
   private repair: Repair | null = null;
@@ -209,7 +210,7 @@ export class Chat {
 
   /** Saves the choice. The same agent takes it from its next turn; another agent gets a new session, without the old conversation, once the chat is idle. */
   async switchAgentAndChoose(agent: AgentId, choice: ModelChoice): Promise<void> {
-    if (this.closed || this.switching) return;
+    if (this.closed) return;
     this.choices = { ...this.choices, [agent]: choice };
     await this.changing(async () => {
       await this.deps.defaults.setChoice(agent, choice);
@@ -232,16 +233,18 @@ export class Chat {
 
   /** A running session keeps the overrides it was given, so returning to Inherit needs a new session that reads native settings again. */
   async choosePermission(permissionPolicy: PermissionPolicy): Promise<void> {
-    if (this.closed || this.switching || permissionPolicy === this.permissionPolicy) return;
+    if (this.closed || permissionPolicy === this.permissionPolicy) return;
     this.chat = { ...this.chat, permissionPolicy };
     this.events.changed();
-    try {
-      const restarted = this.restart();
-      await this.saveUnlessEmpty();
-      await restarted;
-    } catch (error) {
-      this.events.warn(`Could not change the permission policy: ${messageOf(error)}`);
-    }
+    await this.changes.run(async () => {
+      try {
+        const restarted = this.restart();
+        await this.saveUnlessEmpty();
+        await restarted;
+      } catch (error) {
+        this.events.warn(`Could not change the permission policy: ${messageOf(error)}`);
+      }
+    });
   }
 
   async rate(index: number, rating: Rating | undefined): Promise<void> {
@@ -632,11 +635,11 @@ export class Chat {
     const agent = this.current;
     const choice = this.choices[agent];
     const latest = (await this.models(agent)).find((option) => option.name === choice.name);
-    const pickedMeanwhile = this.choices[agent] !== choice;
-    if (!latest || latest.id === choice.model || pickedMeanwhile) return;
-    if (this.closed || this.switching || agent !== this.current) return;
+    if (!latest || latest.id === choice.model) return;
     const next = { ...choice, model: latest.id };
     await this.changing(async () => {
+      const pickedMeanwhile = this.choices[agent] !== choice || agent !== this.current;
+      if (pickedMeanwhile) return;
       const defaultHeldOldModel = this.deps.defaults.choice(agent).model === choice.model;
       if (defaultHeldOldModel) await this.deps.defaults.setChoice(agent, next);
       if (this.closed) return;
@@ -657,12 +660,14 @@ export class Chat {
     if (this.chat.turns.length) await this.deps.store.save(this.chat);
   }
 
-  private async changing(work: () => Promise<void>): Promise<void> {
-    this.switching = true;
-    try {
-      await work();
-    } catch (error) {
-      this.events.warn(`Could not switch the model: ${messageOf(error)}`);
-    } finally { this.switching = false; }
+  private changing(work: () => Promise<void>): Promise<void> {
+    return this.changes.run(async () => {
+      if (this.closed) return;
+      try {
+        await work();
+      } catch (error) {
+        this.events.warn(`Could not switch the model: ${messageOf(error)}`);
+      }
+    });
   }
 }
