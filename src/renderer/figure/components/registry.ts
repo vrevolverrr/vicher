@@ -34,7 +34,6 @@ type Defs = (typeof COMPONENTS)[number];
 export type ElementName = Defs['name'];
 type DefOf<N> = Extract<Defs, { name: N }>;
 
-/** A drawing's layer types in 3D: every point has three coordinates. */
 type Lift3<T> = T extends Point ? Point3 : T extends ReadonlyMap<unknown, unknown> ? T : T extends readonly (infer U)[] ? readonly Lift3<U>[] : T extends object ? { [K in keyof T]: Lift3<T[K]> } : T;
 
 /** `Dim` is the drawing a child is in, or 'any' outside one. */
@@ -42,13 +41,11 @@ type Shaped<Type, F extends Fields, C, Dim> = { readonly type: Type } & Read<F> 
 
 type Lifted<T, Dim> = Dim extends 3 ? Lift3<T> : T;
 
-/** The node types one element reads to, in a drawing of dimension `Dim`, or anywhere with 'any'. */
 type ChildNode<Name, Dim> = Name extends unknown ? (DefOf<Name> extends infer D extends Defs ? NodesOf<D, NonNullable<D["variants"]>, Dim> : never) : never;
 type NodesOf<D extends Defs, V, Dim> = [keyof V] extends [never]
   ? Lifted<Shaped<D['name'], NonNullable<D['fields']>, D['children'], 'any'>, Dim>
   : { [K in keyof V & string]: V[K] extends Variant<infer VF> ? (Dim extends Dimension ? (V[K]['dimension'] extends Dim ? Shaped<K, VF, D['children'], V[K]['dimension']> : never) : Shaped<K, VF, D['children'], V[K]['dimension']>) : never }[keyof V & string];
 
-/** What a step, a Row, a Column or a Panel holds. */
 export type BlockNode = ChildNode<(typeof BLOCK_NAMES)[number], 'any'>;
 export type PlotLayer = ChildNode<NonNullable<(typeof Plot)['children']>[number], 2>;
 export type Plot3Layer = ChildNode<NonNullable<(typeof Plot)['children']>[number], 3>;
@@ -60,7 +57,6 @@ export type NodeOf<K extends NodeType> = Extract<AnyNode, { type: K }>;
 /** The definition behind each node type: a variant's node type maps to its element. */
 export const NODE_DEFINITIONS: ReadonlyMap<string, AnyDefinition> = new Map([...DEFINITIONS.values()].flatMap((definition) => [definition.name, ...Object.keys(definition.variants ?? {})].map((type) => [type, definition] as const)));
 
-/** Node types whose children are blocks; any other node's children are a drawing's layers. */
 export const BLOCK_CONTAINERS: ReadonlySet<string> = new Set([...NODE_DEFINITIONS].flatMap(([type, definition]) => (definition.children?.every((name) => (BLOCK_NAMES as readonly string[]).includes(name)) ? [type] : [])));
 
 export const isLink = (node: AnyNode): node is NodeOf<(typeof LINK_NAMES)[number]> => (LINK_NAMES as readonly string[]).includes(node.type);

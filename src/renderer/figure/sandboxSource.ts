@@ -1,6 +1,5 @@
 export { default as WORKER_SOURCE } from 'figure-worker';
 
-/** The figure iframe's policy: its own code inline, workers from blobs, and no network. Change it only with the probe rerun. */
 export const SANDBOX_CSP = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'";
 
 // Runs in the iframe: keeps the worker source as one blob URL and runs each request in a fresh Worker under a deadline.

@@ -1,6 +1,5 @@
 export type Point = [number, number | null];
 
-/** `color` and `state`, a figure's marks, ink a layer with their theme colour. */
 export type Layer = (
   | { kind: 'line'; points: Point[]; label?: string; series?: number; neutral?: boolean }
   /** `lower`, when set, replaces the flat `base` as the edge shaded against; `from` and `to` limit the shading to an x range. */
@@ -10,17 +9,14 @@ export type Layer = (
   | { kind: 'dot'; x: number; y: number; label?: string; name?: string; series?: number }
   | { kind: 'rule'; at: number; axis: 'x' | 'y'; label?: string; series?: number }
   | { kind: 'note'; x: number; y: number; text: string; series?: number }
-  /** A line with an arrowhead at `to` and no point marks. */
   | { kind: 'arrow'; from: [number, number]; to: [number, number]; label?: string; series?: number }
 ) & { color?: string; state?: string };
 
 export interface PlotModel {
-  /** A range, or the names of the categories a `Bars` layer stands on. */
   x: [number, number] | string[];
   y?: [number, number];
   xLabel?: string;
   yLabel?: string;
-  /** One unit is as long on both axes, so a circle stays round. */
   equal?: boolean;
   layers: Layer[];
 }

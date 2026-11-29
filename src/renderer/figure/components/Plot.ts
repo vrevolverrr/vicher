@@ -4,7 +4,6 @@ import { LIMITS } from '@/renderer/figure/FigureData';
 import { isObject, over, own } from '@/renderer/figure/plain';
 
 
-/** How a message names a layer: `Fn` `bowl`, or a `Fn`. */
 export const layerName = (type: string, id: unknown): string => (typeof id === 'string' ? `\`${type}\` \`${id}\`` : `a \`${type}\``);
 
 /** Why a Plot is 3D, read from its raw layers before any is checked: an Fn of two variables, or a point with three coordinates. */

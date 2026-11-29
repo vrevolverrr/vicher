@@ -9,7 +9,6 @@ interface EdgeGeometry {
 }
 /** Room around the drawing for a thick active border. */
 const MARGIN = 4;
-/** Where along its edge a label may sit, as Bezier parameters, in the order tried. */
 const LABEL_SPOTS = [0.5, 0.35, 0.65, 0.2, 0.8];
 /** The padding `fittedSize` adds around a label's text on each side, less the 4 px the text's own background keeps. */
 const LABEL_AIR = { x: 8, y: 6 };
@@ -25,7 +24,6 @@ export interface NetworkLayout extends Size {
 export interface NetworkInput {
   readonly nodes: readonly { readonly id: string }[];
   readonly edges: readonly { readonly id: string; readonly from: string; readonly to: string; readonly directed?: boolean }[];
-  /** Every node label and every edge label shown in any step, which size the boxes. */
   readonly nodeLabels: readonly string[];
   readonly edgeLabels: readonly string[];
 }
@@ -54,7 +52,6 @@ export function layoutNetwork({ nodes, edges, nodeLabels, edgeLabels }: NetworkI
   };
   const tree = nodes.length > 0 && roots.length === 1 && edges.length === nodes.length - 1 && nodes.every(n => (parents.get(n.id) ?? 0) <= 1) && [...pairs.values()].every(p => p.length === 1) && visit(roots[0].id) && seen.size === nodes.length;
   const links = edges.map(e => [nodeIndex.get(e.from)!, nodeIndex.get(e.to)!] as const);
-  // Directed edges with no cycle give each node a row, so a precedence network reads top to bottom as a tree does.
   const rows = !tree && edges.length > 0 && edges.every(e => e.directed) ? ranks(nodes.length, links) : null;
   const grid = tree || rows !== null;
   let points: Point[];
@@ -81,7 +78,6 @@ export function layoutNetwork({ nodes, edges, nodeLabels, edgeLabels }: NetworkI
   let scale = 0;
   if (!grid) for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) scale = Math.max(scale, Math.min(spacingX / Math.max(0.001, Math.abs(points[a].x - points[b].x)), spacingY / Math.max(0.001, Math.abs(points[a].y - points[b].y))));
   const geometry = new Map(nodes.map((n, i) => [n.id, { x: points[i].x * (grid ? spacingX : scale), y: points[i].y * (grid ? spacingY : scale), ...nodeSize }]));
-  // Keep Bezier control points and label boxes inside the reserved surface as well.
   const bounds: Point[] = [...geometry.values()].flatMap(p => [{ x: p.x - p.width / 2, y: p.y - p.height / 2 }, { x: p.x + p.width / 2, y: p.y + p.height / 2 }]);
   const routes: { id: string; points: Point[]; shape: 'loop' | 'curve' | 'route' }[] = [];
   const edgeIndex = new Map(edges.map((e, i) => [e, i]));
@@ -142,14 +138,12 @@ export function layoutNetwork({ nodes, edges, nodeLabels, edgeLabels }: NetworkI
   };
 }
 
-/** The point at `t` on the Bezier curve with control points `p`, by de Casteljau's construction. */
 function pointAt(p: readonly Point[], t: number): Point {
   let q = p;
   while (q.length > 1) q = q.slice(1).map((v, i) => ({ x: q[i].x + (v.x - q[i].x) * t, y: q[i].y + (v.y - q[i].y) * t }));
   return q[0];
 }
 
-/** A path through every point of a route, straight between them and rounded at each turn by up to `TURN`. */
 function rounded(p: readonly Point[]): string {
   const toward = (from: Point, to: Point): Point => {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
@@ -200,7 +194,6 @@ function boundary(box: NodeGeometry, toward: Point): Point {
   return { x: box.x + dx * scale, y: box.y + dy * scale };
 }
 
-/** Each node's row when every edge points down: one below its lowest predecessor. `null` when the edges form a cycle. */
 function ranks(count: number, edges: readonly (readonly number[])[]): number[] | null {
   const rank = new Array<number>(count).fill(0);
   const waiting = new Array<number>(count).fill(0);

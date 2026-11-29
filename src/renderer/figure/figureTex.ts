@@ -26,17 +26,14 @@ export function mapMath(markdown: string, inMath: (math: string) => string, outs
   return out + outside(markdown.slice(at));
 }
 
-/** The TeX inside a Markdown string's maths. */
 export function texIn(markdown: string): string[] {
   return [...markdown.matchAll(MATH)].map((match) => match[0]);
 }
 
-/** The anchor names `\cssId{name}{…}` marks. */
 export function texAnchors(tex: string): string[] {
   return [...tex.matchAll(ANCHOR)].map((match) => match[1].trim());
 }
 
-/** Why the host cannot draw this TeX, or undefined: a colour that is not one of the eight, or a command the host keeps for itself. */
 export function texProblems(tex: string): string | undefined {
   if (/\\definecolor\b/.test(tex)) return `TeX \\definecolor is not allowed; a colour is one of ${COLOR_LIST}`;
   const reserved = /\\(class|data)\b/.exec(tex);
@@ -63,7 +60,6 @@ function colourProblem(colour: string): string {
 /** How a colour draws in TeX: `fill` is a background (a row, a cell, a box), else ink. */
 export type TexColour = (color: Color, fill: boolean) => Rgb;
 
-/** TeX ready for MathJax: each colour written as the theme's colour, each anchor as a data attribute looked up in its step. */
 export function drawTex(tex: string, colour: TexColour): string {
   return tex
     .replace(COLOUR, (whole, command: string, model: string | undefined, name: string) => {
@@ -75,7 +71,6 @@ export function drawTex(tex: string, colour: TexColour): string {
     .replace(ANCHOR, (_, name: string) => `\\data{figure-id=${name.trim()}}`);
 }
 
-/** `drawTex` on each piece of maths in a Markdown string. */
 export function drawTexIn(markdown: string, colour: TexColour): string {
   return mapMath(markdown, (math) => drawTex(math, colour));
 }

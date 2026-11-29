@@ -1,9 +1,7 @@
 import type { Layer, PlotModel, Point } from '@/renderer/figure/packages/plot/PlotModel';
 
-/** A plot whose vertical range is fixed, so a change of it can be animated too. */
 export type ResolvedModel = PlotModel & { y: [number, number] };
 
-/** The category names when the x axis is a list of them, null when it is a numeric range. */
 export const categoriesOf = (x: PlotModel['x']): string[] | null => (typeof x[0] === 'string' ? (x as string[]) : null);
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -44,14 +42,12 @@ function mixLayer(a: Layer, b: Layer, t: number): Layer {
   return b;
 }
 
-/** The plot `t` of the way from `a` to `b` (0 is `a`), or null when the two differ in shape and one must replace the other. */
 export function mixModel(a: ResolvedModel, b: ResolvedModel, t: number): ResolvedModel | null {
   if (!sameShape(a, b)) return null;
   const x = categoriesOf(b.x) ? b.x : ([lerp(a.x[0] as number, b.x[0] as number, t), lerp(a.x[1] as number, b.x[1] as number, t)] as [number, number]);
   return { ...b, x, y: [lerp(a.y[0], b.y[0], t), lerp(a.y[1], b.y[1], t)], layers: b.layers.map((layer, i) => mixLayer(a.layers[i], layer, t)) };
 }
 
-/** The largest change between two plots of the same shape, as a share of the axis it moves along. */
 export function modelDistance(a: ResolvedModel, b: ResolvedModel): number {
   const ySpan = Math.abs(b.y[1] - b.y[0]) || 1;
   const xSpan = categoriesOf(b.x) ? 1 : Math.abs((b.x[1] as number) - (b.x[0] as number)) || 1;

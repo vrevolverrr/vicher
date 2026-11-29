@@ -1,6 +1,5 @@
 import type { Point3 } from '@/renderer/figure/packages/plot3/Plot3Model';
 
-/** A surface function that returns the wrong kind of value at `at`, the (u, v) where it was found. */
 export class SurfaceError extends Error {
   constructor(
     /** `coordinates`: a point without three coordinates (`got` holds how many); `pointAfterNumbers` and `numberAfterPoints`: a mix of the two kinds. */

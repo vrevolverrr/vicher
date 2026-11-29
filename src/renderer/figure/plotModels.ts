@@ -4,9 +4,6 @@ import { breakJumps, type Layer, type PlotModel, type Point } from '@/renderer/f
 import { fitRange } from '@/renderer/figure/packages/plot/range';
 import { clampElevation, DEFAULT_VIEW, type Layer3, type Plot3Model, type Range } from '@/renderer/figure/packages/plot3/Plot3Model';
 
-// The boundary between a validated figure and the plot packages: axes the program left out are fitted, and text is formatted.
-
-
 type Plot = Extract<FigureNode, { type: 'Plot' }>;
 
 const CIRCLE_POINTS = 96;
@@ -18,7 +15,6 @@ function marksOf(layer: { type: string; group?: string; state?: string; label?: 
   return { color: colorOf(layer.group ?? (NAMED.has(layer.type) ? layer.label : undefined)), state: layer.state };
 }
 
-/** The `PlotChart` model of a figure's Plot, with x fitted to the layers when the Plot gives none. */
 export function plotModel(plot: Plot, colorOf: ColorOf = () => undefined): PlotModel {
   const x = plot.x ?? fitRange(plot.children.flatMap((layer) => coordinates(layer, 0)));
   const fns = new Map(plot.children.flatMap((layer) => (layer.type === 'Fn' && layer.id ? [[layer.id, layer] as const] : [])));

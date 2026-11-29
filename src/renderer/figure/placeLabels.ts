@@ -82,7 +82,6 @@ function clamp(at: { x: number; y: number }, label: LabelBox, box: Box): void {
   at.y = Math.max(box.y0, Math.min(box.y1 - label.height, at.y));
 }
 
-/** How many line segments pass through the box, sampled along each so a steep stretch still counts. */
 function crossingsOf(left: number, top: number, width: number, height: number, lines: readonly (readonly [number, number])[][]): number {
   let count = 0;
   for (const line of lines) {

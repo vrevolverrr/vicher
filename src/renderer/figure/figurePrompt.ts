@@ -3,7 +3,6 @@ import { type AnyDefinition, COMPONENTS } from '@/renderer/figure/components/reg
 import { LIMITS } from '@/renderer/figure/FigureData';
 import { COLORS } from '@/renderer/figure/marks';
 
-/** A prop as a signature shows it: its name, and the form of its value where the name alone does not say it. */
 function propForm(name: string, field: Field): string {
   const inner = field.kind === 'optional' ? field.of! : field;
   const item = inner.of;
@@ -28,14 +27,12 @@ export function promptFields(definition: AnyDefinition): [string, Field][] {
   return [...fields];
 }
 
-/** An element's signature: written by the definition, or made from its fields. */
 export function signatureOf(definition: AnyDefinition): string {
   if (definition.signature) return definition.signature;
   const props = promptFields(definition).map(([name, field]) => propForm(name, field));
   return `<${[definition.name, ...props].join(' ')}${definition.children ? '>' : ' />'}`;
 }
 
-/** One line per element: its signature, what it is, its props' notes, and how to use it. */
 function elementLines(): string {
   return COMPONENTS.map((definition) => {
     const notes = promptFields(definition as AnyDefinition).flatMap(([, field]) => (field.note ? [field.note] : []));
@@ -43,7 +40,6 @@ function elementLines(): string {
   }).join('\n');
 }
 
-/** The figure contract the system prompt carries: what a figure program may write, and the rules the host checks. */
 export const FIGURE_PROMPT = `Write the figure in a \`\`\`figure fence.
 
 ### The program

@@ -4,7 +4,6 @@ import type { PlotModel } from '@/renderer/figure/packages/plot/PlotModel';
 
 /** Past this a fitted span can overflow to Infinity; data that large is left out of the fit. */
 const HUGE = 1e300;
-/** Room past the data on each side, as a share of its span, so nothing is drawn on the frame. */
 const PAD = 0.08;
 /** One-signed data that comes this close to zero, as a share of its far end, is drawn from zero. */
 const NEAR_ZERO = 1 / 3;
@@ -39,7 +38,6 @@ export function fitRange(values: readonly number[], spread: readonly number[] = 
   return niceDomain(floor ? 0 : low - pad, ceiling ? 0 : high + pad);
 }
 
-/** A 2D Plot's y range when the Plot gives none: `fitRange` over every value its layers reach. */
 export function fitY(model: PlotModel): [number, number] {
   const categories = categoriesOf(model.x) !== null;
   const values: number[] = [];

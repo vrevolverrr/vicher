@@ -34,7 +34,6 @@ export function bounds(points: Iterable<readonly [number, number]>): Extent {
 /** Pixels a drawing reaches past its border on each side, for marks drawn off their points and labels pushed outside. */
 export type Room = Readonly<{ left: number; top: number; right: number; bottom: number }>;
 
-/** The larger of two rooms on each side. */
 export const widen = (a: Room, b: Room = a): Room => ({
   left: Math.max(a.left, b.left),
   top: Math.max(a.top, b.top),

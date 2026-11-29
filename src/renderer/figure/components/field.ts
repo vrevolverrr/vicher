@@ -34,7 +34,6 @@ export interface Field<T = unknown, O extends boolean = boolean> {
 
 export type Fields = Readonly<Record<string, Field>>;
 
-/** A field's value once read. */
 export type Out<F> = F extends Field<infer T> ? T : never;
 
 /** The node an element's fields read to: unused fields left out, optional ones optional. */
@@ -71,7 +70,6 @@ function leaf<T>(kind: Kind, guard: (value: unknown) => boolean, wrong: string, 
 /** Marks an issue as a fault in a value of the right type, which an `either` reports instead of its own message. */
 const PROBLEM = { problem: true };
 
-/** The text rule: the string limit, then the TeX rule wherever a string holds maths. */
 export function textProblem(value: string, whole = false): string | undefined {
   if (value.length > LIMITS.string) return `is ${count(value.length)} characters; the limit is ${count(LIMITS.string)}`;
   // Renderers pair `$` signs differently, so a forbidden command anywhere in a string with maths fails, whatever the pairing.
@@ -102,36 +100,26 @@ const keyed = <T extends string>(kind: Kind, word: string, problem: (name: unkno
 const stateProblem = (name: unknown): string | undefined => ((STATES as readonly unknown[]).includes(name) ? undefined : `is not one of ${STATES.join(', ')}; a name for a kind of thing goes in groups`);
 
 export const field = {
-  /** 1 to 64 characters matching `[A-Za-z0-9][A-Za-z0-9_.:-]*`, unique in its step. */
   id: (): Field<string, false> =>
     leaf('id', (value) => typeof value === 'string', 'must be an id', (value: string) => (ID.test(value) ? undefined : `is ${JSON.stringify(value)}, which is not an id: 1 to 64 letters, digits and _.:- starting with a letter or digit`)),
 
-  /** Markdown with `$…$` maths; a number is formatted to text. */
   text: ({ copy = false } = {}): Field<string, false> =>
     leaf('text', (value) => typeof value === 'string' || isNumber(value), 'must be text', (value: string | number) => (typeof value === 'string' ? textProblem(value) : undefined), (value: string | number) => formatFigure(value), { copy }),
 
-  /** A displayed formula: TeX as it is, not Markdown. */
   tex: (): Field<string, false> =>
     leaf('tex', (value) => typeof value === 'string' && value.trim() !== '', 'must be TeX', (value: string) => textProblem(value, true)),
 
-  /** A name the figure's key shows, which gives the element its colour. */
   group: (): Field<string, false> => leaf('group', (value) => typeof value === 'string' || isNumber(value), 'must be a name', groupProblem, groupName),
-  /** A map from ids in the step to group names; a null or undefined name is left out. */
   groups: (): Field<ReadonlyMap<string, string>, false> => keyed('groups', 'group', groupProblem, groupName),
   state: (allowed: readonly State[] = STATES): Field<State, false> => leaf('state', (value) => (allowed as readonly unknown[]).includes(value), `must be one of ${allowed.join(', ')}`),
-  /** A map from ids in the step to states; a null or undefined state is left out. */
   states: (): Field<ReadonlyMap<string, State>, false> => keyed('states', 'state', stateProblem),
 
-  /** An id that another element must hold in this step. */
   target: (): Field<string, false> => leaf('target', (value) => typeof value === 'string', 'must be an id'),
 
-  /** A name its container checks, such as the Fn a Region shades to. */
   ref: (): Field<string, false> => leaf('ref', (value) => typeof value === 'string', 'must be a name'),
 
-  /** [x, y], or [x, y, z] in a 3D Plot; the validator checks the count against the drawing. */
   point: (): Field<Point, false> => leaf('point', isPoint, 'must be a point [x, y], or [x, y, z] in a 3D Plot', undefined, (value: number[]) => [...value] as unknown as Point),
 
-  /** `[low, high]` with low below high and a finite span. */
   range: (): Field<Range, false> => leaf('range', (value) => Array.isArray(value) && value.length === 2 && value.every(isNumber) && value[0] < value[1] && Number.isFinite(value[1] - value[0]), 'must be [low, high] with low below high', undefined, (value: number[]) => [value[0], value[1]] as const),
 
   number: ({ above, min, max, whole = false }: { above?: number; min?: number; max?: number; whole?: boolean } = {}): Field<number, false> => {
@@ -145,7 +133,6 @@ export const field = {
 
   choice: <const V extends string>(values: readonly V[]): Field<V, false> => leaf('choice', (value) => (values as readonly unknown[]).includes(value), `must be one of ${values.join(', ')}`, undefined, undefined, { values }),
 
-  /** `max` is a limit the model is told of by its message; `min` and `length` are part of the shape. */
   list: <T>(of: Field<T>, { max, min = 0, length }: { max?: number; min?: number; length?: number } = {}): Field<readonly T[], false> => {
     const schema = z.pipe(z.pipe(
       z.custom((value) => Array.isArray(value), { error: (issue) => (issue.input === undefined ? 'is required and must be a list' : 'must be a list') }),
@@ -162,7 +149,6 @@ export const field = {
     return make('list', schema, false, { of });
   },
 
-  /** A plain object with exactly these keys, each its own field. */
   object: <const S extends Fields>(shape: S): Field<Read<S>, false> => {
     const keys = Object.keys(shape);
     const form = `{${keys.join(', ')}}`;
@@ -175,33 +161,25 @@ export const field = {
   either: <A, B>(a: Field<A>, b: Field<B>, wrong: string): Field<A | B, false> =>
     make('either', z.union([a.schema, b.schema], { error: (issue) => (issue.input === undefined ? `is required and ${wrong}` : wrong) }), false, { options: [a as Field, b as Field] }),
 
-  /** Absent when undefined or null. */
   optional: <T>(of: Field<T>): Field<T, true> => make('optional', z.optional(z.nullable(of.schema)), true, { of, note: of.note }),
 
   /** A prop this element refuses with `reason`, such as `z` on a 2D Plot; it never reaches the node. */
   unused: (reason: string): Field<never, true> => make('unused', z.optional(leaf('unused', (value) => value === undefined || value === null, reason).schema), true),
 
-  /** Data the worker samples from a function the program gave; the prompt never names it. */
   sampled: <T>(guard: (value: unknown) => boolean, wrong: string): Field<T, false> => leaf<T>('sampled', guard, wrong),
 };
 
-/** The group and state an element takes. */
 export const marks = { group: field.optional(field.group()), state: field.optional(field.state()) };
-/** The groups and states a container gives the ids in it. */
 export const keyedMarks = { groups: field.optional(field.groups()), states: field.optional(field.states()) };
 
-/** An object read by zod keeps a key given as null; the validator reads null as absent. */
 function dropAbsent(value: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.keys(value).flatMap((key) => (value[key] === null || value[key] === undefined ? [] : [[key, value[key]]])));
 }
 
-/** Whether `field` reads `value`, for the step pass to walk the option of an either that matched. */
 export const accepts = (field: Field, value: unknown): boolean => z.safeParse(field.schema, value).success;
 
-/** Each element's props schema, built once. */
 const SCHEMAS = new WeakMap<Fields, z.ZodMiniType<Record<string, unknown>>>();
 
-/** Reads an element's props with `fields`: the value, or the first issue as a prop path and a message. */
 export function readFields(fields: Fields, props: Record<string, unknown>): { ok: true; value: Record<string, unknown> } | { ok: false; prop: string; message: string } {
   let schema = SCHEMAS.get(fields);
   if (!schema) {

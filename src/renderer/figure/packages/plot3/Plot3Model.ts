@@ -15,12 +15,10 @@ export type Layer3 =
   | ({ type: 'Vector' | 'Segment'; from: Point3; to: Point3 } & Marked)
   | ({ type: 'Points'; pts: readonly Point3[] } & Marked)
   | { type: 'Label'; at: Point3; text: string; color?: string; state?: string }
-  /** A graph z = f(x, y) over `x` × `y`. */
   | ({ type: 'Fn'; x: Range; y: Range; zs: readonly (number | null)[] } & Marked)
   /** A parametric surface (u, v) => [x, y, z]. */
   | ({ type: 'Fn'; pts: readonly (Point3 | null)[] } & Marked);
 
-/** A 3D Plot ready to draw: the box with every axis resolved, the starting view, and the layers in data coordinates. */
 export interface Plot3Model {
   x: Range;
   y: Range;
@@ -28,7 +26,6 @@ export interface Plot3Model {
   xLabel?: string;
   yLabel?: string;
   zLabel?: string;
-  /** One unit is as long on every axis; otherwise each axis fills its side of the box. */
   equal: boolean;
   view: View;
   children: readonly Layer3[];

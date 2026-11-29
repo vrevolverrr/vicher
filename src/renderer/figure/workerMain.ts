@@ -1,5 +1,3 @@
-// Runs only inside a blob Worker started by the sandbox iframe: compiles a figure program, runs it and posts a plain tree.
-// Nothing here is trusted by the host, which validates what this posts; this only samples functions and makes the tree plain.
 import { transform } from 'sucrase';
 
 import { along, circleThrough, dist, foot, intersect, rotate } from '@/renderer/figure/packages/diagram/construct';
@@ -201,14 +199,12 @@ function sample(props: Record<string, unknown>, plot: Wire | undefined): { pts: 
   }
 }
 
-/** A surface sampling error in the contract's words, naming the Fn. */
 function surfaceMessage({ reason, at: [a, b], got }: SurfaceError, name: string): string {
   if (reason === 'coordinates') return `${name} returned a point with ${got} coordinates at (${a}, ${b}); a parametric surface returns [x, y, z]`;
   if (reason === 'pointAfterNumbers') return `${name} returned a point at (${a}, ${b}) after returning numbers; f returns numbers everywhere for a graph z = f(x, y), or [x, y, z] everywhere for a parametric surface`;
   return `${name} returned a number at (${a}, ${b}) after returning points; f returns [x, y, z] everywhere for a parametric surface, or numbers everywhere for a graph z = f(x, y)`;
 }
 
-/** The error as the host shows it, with the program line its stack names. */
 function located(error: unknown, url: string, prefix: string): FigureError {
   if (error instanceof FigureError) return new FigureError(prefix + error.message, error.line);
   const name = error instanceof Error ? error.name : 'Error';

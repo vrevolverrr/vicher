@@ -15,27 +15,21 @@ const LABEL_AVOIDS_DOTS = 256;
 
 type Marked = { group?: string | undefined; state?: string | undefined };
 
-/** One SVG shape in pixels; `arrow` puts an arrowhead at its end. */
 export type DiagramMark =
   | { shape: 'path'; d: string; className?: string; arrow?: boolean } & Marked
   | { shape: 'circle'; cx: number; cy: number; r: number; className?: string } & Marked;
 
 export interface DiagramLayout {
   marks: DiagramMark[];
-  /** Each placed label's layer and its top left in the frame. */
   labels: { layer: DiagramLayer; x: number; y: number }[];
-  /** The drawing's box in pixels, past its border by the room it keeps. */
   frame: { x0: number; y0: number; x1: number; y1: number };
-  /** The room past the border this step needs. */
   needed: Room;
 }
 
 export type LabelSize = { width: number; height: number };
 
-/** A label's estimated size before it is rendered and measured. */
 export const estimateLabel = (text: string): LabelSize => ({ width: text.length * CHAR_WIDTH + 8, height: 18 });
 
-/** The text a layer writes as its label, if any. */
 export const labelOf = (layer: DiagramLayer): string | undefined => (layer.type === 'Label' ? layer.text : 'label' in layer ? layer.label : undefined);
 
 /**

@@ -36,15 +36,12 @@ export interface FigureData {
 
 export interface Step {
   caption: string;
-  /** A few words naming the step, shown above its caption. */
   heading?: string;
   root: FigureNode;
-  /** Every id this step's links, groups and states can name: elements, rows, cells, items, nodes, edges and TeX anchors. */
   ids: ReadonlySet<string>;
 }
 
 export type { DiagramLayer, Plot3Layer, PlotLayer } from '@/renderer/figure/components/registry';
-/** What a step, a Row, a Column or a Panel holds; its types come from `components/registry.ts`. */
 export type FigureNode = BlockNode;
 export type GraphNode = NodeOf<'Graph'>['nodes'][number];
 export type GraphEdge = NodeOf<'Graph'>['edges'][number];

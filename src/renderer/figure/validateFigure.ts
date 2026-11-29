@@ -10,19 +10,13 @@ import { count as n, isObject, over, own, type Plain } from '@/renderer/figure/p
 
 class Invalid extends Error {}
 
-/** Plot layers whose label its legend lists. */
 const LEGEND_LAYERS = new Set(['Fn', 'Region', 'Shape', 'Circle']);
 
 function fail(path: string, message: string): never {
   throw new Invalid(`${path}: ${message}`);
 }
 
-
-/**
- * Reads what a figure program returned. The data is a structured clone from a realm the model controls, so it is checked
- * value by value: only plain data passes, props are read with `Object.hasOwn`, and nothing received is spread or assigned.
- * `earlier` is the colours this figure has already shown, so a rerun does not repaint a name.
- */
+/** `earlier` is the colours this figure has already shown, so a rerun does not repaint a name. */
 export function validateFigure(raw: unknown, earlier: ReadonlyMap<string, Color> = new Map()): { ok: true; figure: FigureData } | { ok: false; error: string } {
   try {
     checkPlain(raw);
@@ -33,7 +27,6 @@ export function validateFigure(raw: unknown, earlier: ReadonlyMap<string, Color>
   }
 }
 
-/** Accepts only null, undefined (read as absent), booleans, finite numbers, strings, dense arrays and plain objects, acyclic and within the limits. */
 function checkPlain(raw: unknown): void {
   let visits = 0;
   let text = 0;
@@ -43,7 +36,6 @@ function checkPlain(raw: unknown): void {
   const add = (moreVisits: number, moreText: number): void => {
     visits += moreVisits;
     text += moreText;
-    // Shared references count on every visit: `a = [a, a]` 32 times is acyclic and 2^32 visits.
     if (visits > LIMITS.cloneVisits) fail('Figure', `more than ${n(LIMITS.cloneVisits)} values; the limit is ${n(LIMITS.cloneVisits)}`);
     if (text > LIMITS.text) fail('Figure', `more than ${LIMITS.text / 1024} KiB of text; the limit is ${LIMITS.text / 1024} KiB`);
   };
@@ -88,7 +80,6 @@ function onlyKeys(object: Plain, allowed: readonly string[], path: string, what:
   }
 }
 
-/** The name each colour pins; a name it does not pin gets a colour in `colorsOf`. */
 function readLegend(raw: unknown): ReadonlyMap<string, Color> {
   const path = 'Figure > legend';
   if (raw === undefined || raw === null) return new Map();
@@ -233,7 +224,6 @@ function text(value: unknown, path: string, what: string): string | number {
   return plainString(value, path, what);
 }
 
-/** What one step's walk collects. */
 interface StepScope {
   ids: Map<string, string>;
   targets: { path: string; id: string; what: string }[];
@@ -271,7 +261,6 @@ function readStep(frame: unknown, index: number, count: number, figure: FigureSc
   return { caption: shown, ...(heading ? { heading } : {}), root, ids: new Set(scope.ids.keys()) };
 }
 
-/** Checks the maths in a caption or heading; its anchors cannot be pointed at, so they need only be ids. */
 function checkCaption(value: string, path: string, what: string): void {
   const problem = textProblem(value);
   if (problem) fail(path, `${what} ${problem}`);
@@ -286,21 +275,14 @@ function claim(id: unknown, path: string, scope: StepScope): string {
   return id;
 }
 
-/** Outside a drawing, where no point is read. */
 const OUTSIDE: Context = { dimension: 2, why: 'a figure is 2D outside a 3D Plot' };
 
-/** Each element's props: the fields of all its variants. */
 const PROPS = new Map([...DEFINITIONS.values()].map((definition) => [definition.name, [...new Set([...Object.keys(definition.fields ?? {}), ...Object.values(definition.variants ?? {}).flatMap((variant) => Object.keys(variant.fields))])]]));
 
-/** Where each element may go, for a message about one placed elsewhere. */
 const HOMES = new Map([...DEFINITIONS.keys()].map((name) => [name, [...DEFINITIONS.values()].filter((definition) => definition.children?.includes(name)).map((definition) => definition.name)]));
 
 type Node = { type: string; children?: Node[] } & Record<string, unknown>;
 
-/**
- * Reads one element by its definition: where it may go, its props by its fields, its children, then the rules across them.
- * `container` is the element it is in, null at the top of a step; `context` is what that container set.
- */
 function readElement(raw: unknown, parent: string, depth: number, container: AnyDefinition | null, context: Context, scope: StepScope): Node {
   if (!isObject(raw) || typeof own(raw, 'type') !== 'string') fail(parent, 'expected an element');
   onlyKeys(raw, ['type', 'props', 'children'], parent, 'an element');

@@ -14,7 +14,6 @@ export interface PlotLayout {
   /** The plotting area's size, inside the margins. */
   pw: number;
   ph: number;
-  /** How far an equal-scale plot is moved right to centre it. */
   shift: number;
   x0: number;
   x1: number;
@@ -39,7 +38,6 @@ function wholeTicks(ticks: number[], { layers }: ResolvedModel, x0: number, x1: 
   return xs.length && xs.every(Number.isInteger) && whole.length >= 2 ? whole : ticks;
 }
 
-/** Where a 2D plot's axes, ticks and plotting area go at `width` pixels, asked to be `height` tall. */
 export function layoutPlot(model: ResolvedModel, width: number, height: number): PlotLayout {
   const narrow = width < 480;
   const cats = categoriesOf(model.x);
@@ -47,7 +45,6 @@ export function layoutPlot(model: ResolvedModel, width: number, height: number):
   const [y0, y1] = model.y;
   const xTicks = cats ? [] : wholeTicks(niceTicks(x0, x1, narrow ? 4 : 7), model, x0, x1);
   const margin = { top: 14, right: narrow ? 12 : 20, bottom: model.xLabel ? 46 : 32, left: 0 };
-  // Only visible tick labels need room; interpolated range endpoints can have extra decimal places.
   const yTicks = (ph: number) => niceTicks(y0, y1, Math.max(3, Math.round(ph / 50)));
   const widest = Math.max(...tickTexts(yTicks(height - margin.top - margin.bottom)).map((text) => text.length));
   margin.left = Math.max(MIN_LEFT_MARGIN, Math.ceil(widest * TICK_CHAR_WIDTH) + TICK_GAP + 4) + (model.yLabel ? Y_TITLE_WIDTH : 0);
@@ -55,7 +52,6 @@ export function layoutPlot(model: ResolvedModel, width: number, height: number):
   // A tick label is centred on its tick, so the last one needs room past the plot's right edge.
   const last = xTicks[xTicks.length - 1];
   if (last !== undefined && last > x0) pw = Math.min(pw, (width - margin.left - (tickTexts(xTicks).at(-1)!.length * TICK_CHAR_WIDTH) / 2) / ((last - x0) / (x1 - x0)));
-  // Category names wrap to their slot, or tilt when a word will not fit, so neighbours never run together.
   const labels = cats ? categoryLabels(cats, pw / cats.length) : null;
   if (labels) margin.bottom = labels.tilted ? 62 : 20 + 13 * Math.max(...labels.lines.map((l) => l.length));
   let ph = height - margin.top - margin.bottom;

@@ -5,7 +5,6 @@ type Graph = Extract<FigureNode, { type: 'Graph' }>;
 
 const nodeText = (node: GraphNode): string => [node.label ?? node.id, node.sub ?? ''].filter(Boolean).join('\n');
 
-/** Each edge's key across steps: its id, or its ends and how many edges with the same ends come before it. */
 export function edgeKeys(edges: readonly GraphEdge[]): string[] {
   const seen = new Map<string, number>();
   return edges.map((edge) => {
@@ -17,7 +16,6 @@ export function edgeKeys(edges: readonly GraphEdge[]): string[] {
   });
 }
 
-/** One layout for a Graph over every step it is in: the union of its nodes and edges, first seen first, so nothing moves. */
 export function layoutGraph(uses: readonly Graph[]): NetworkLayout {
   const nodes = new Set<string>();
   const edges = new Map<string, { id: string; from: string; to: string; directed: boolean }>();

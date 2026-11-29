@@ -8,7 +8,6 @@ export interface Size { width: number; height: number }
 export interface Colours { ramp: readonly Rgb[]; tints?: ReadonlyMap<string, Rgb> }
 
 export interface Face { pts: Xy[]; fill: string; dim: boolean }
-/** A text's estimated box in pixels, top left and size. */
 export interface TextBox { x: number; y: number; w: number; h: number }
 /** `text` is empty when the label would collide with another and only the tick mark is drawn. */
 export interface Tick { at: Xy; to: Xy; text: string; textAt: Xy; anchor: Anchor; box: TextBox }
@@ -20,14 +19,12 @@ export type Overlay = { color?: string; state?: string; label?: string } & (
   | { kind: 'note'; at: Xy; text: string }
 );
 
-/** What one frame of a 3D Plot draws, in screen pixels: faces in paint order, the box's back edges, ticks and titles, then overlays. */
 export interface Scene3 {
   faces: Face[];
   box: [Xy, Xy][];
   /** The edge each axis carries its ticks on, from its low end to its high end. */
   axes: { axis: 'x' | 'y' | 'z'; from: Xy; to: Xy }[];
   ticks: Tick[];
-  /** A `vertical` title is turned to read upwards, centred on `at`. */
   titles: { at: Xy; text: string; anchor: Anchor; box: TextBox; vertical?: boolean }[];
   overlays: Overlay[];
 }
@@ -38,7 +35,6 @@ export interface MeshFace { v: Point3[]; centroid: Point3; fill: string; dim: bo
 export interface Mesh { faces: MeshFace[]; grid: { n: number; cells: Int32Array } | null }
 
 const MARGIN = { side: 56, top: 12, bottom: 28 };
-/** A box without `equal` is a little lower than wide, as plotting tools draw it, so it fills a landscape frame. */
 const Z_SIDE = 0.75;
 const TICK_PX = 12;
 const TITLE_PX = 13;
@@ -47,7 +43,6 @@ const Z_UPRIGHT = 32;
 const CIRCLE_POINTS = 96;
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
-/** Each axis's side of the box: 1, or with `equal` its span over the longest span. */
 function sides(model: Plot3Model): Point3 {
   const spans = [model.x, model.y, model.z].map(([lo, hi]) => hi - lo);
   if (!model.equal) return [1, 1, Z_SIDE];
@@ -88,7 +83,6 @@ export function projection(model: Plot3Model, view: View, size: Size): (p: Point
   return ([x, y, z]) => [cx + scale * (x * ca - y * sa), cy - scale * (z * ce + (x * sa + y * ca) * se)];
 }
 
-/** One hue from dark to light, so a surface in a group keeps its height shading. */
 function tintRamp(tint: Rgb): readonly Rgb[] {
   const toward = (target: number, share: number): Rgb => tint.map((c) => c + (target - c) * share) as unknown as Rgb;
   return [toward(0, 0.55), tint, toward(255, 0.6)];
@@ -103,7 +97,6 @@ function colourAt(ramp: readonly Rgb[], t: number): string {
   return `rgb(${[0, 1, 2].map((k) => Math.round(ramp[i][k] + (ramp[i + 1][k] - ramp[i][k]) * f)).join(', ')})`;
 }
 
-/** Clips a polygon to the box, one face of the box at a time. */
 function clip(polygon: Point3[], L: Point3): Point3[] {
   let out = polygon;
   for (let k = 0; k < 3 && out.length; k += 1) {
@@ -144,7 +137,6 @@ export function meshOf(model: Plot3Model, colours: Colours): Mesh {
   const graph = surfaces.length === 1 && 'zs' in surfaces[0];
   const cells = new Int32Array(n * n).fill(-1);
   for (const surface of surfaces) {
-    // Each sample in box coordinates, row by row; four faces share each.
     const vertices = Array.from({ length: side * side }, (_, at): Point3 | null => {
       const [i, j] = [at % side, Math.floor(at / side)];
       if ('zs' in surface) {
@@ -302,7 +294,6 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
       case 'Vector': {
         const [run] = clipLine([box(layer.from), box(layer.to)], L);
         if (!run) return [];
-        // The head stays only when the arrow ends inside the box.
         const kind = inBox(box(layer.to), L) ? 'arrow' : 'line';
         return [{ kind, points: [toScreen(run[0]), toScreen(run[1])], ...marks, ...(label ? { label } : {}) }];
       }
@@ -327,10 +318,6 @@ export function scene3(model: Plot3Model, view: View, size: Size, colours: Colou
 const SLACK = 1e-9;
 const inBox = (p: Point3, L: Point3): boolean => p.every((c, k) => Math.abs(c) <= L[k] / 2 + SLACK);
 
-/**
- * The parts of a polyline inside the box, as runs of points. Each segment is cut to the box (Liang–Barsky); a run ends
- * where the line leaves the box.
- */
 export function clipLine(points: readonly Point3[], L: Point3): Point3[][] {
   const runs: Point3[][] = [];
   let run: Point3[] = [];

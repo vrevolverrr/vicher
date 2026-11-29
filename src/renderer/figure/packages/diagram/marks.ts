@@ -28,7 +28,6 @@ export function angleMark(at: Point, from: Point, to: Point, radius: number, hal
   return { start, end, radius: arc, label: [at[0] + out * Math.cos(middle), at[1] + out * Math.sin(middle)] };
 }
 
-/** The three outer corners of the square mark at `at`. */
 export function rightAngleMark(at: Point, from: Point, to: Point, size: number): [Point, Point, Point] {
   const u = unit(at, from);
   const v = unit(at, to);
@@ -39,7 +38,6 @@ export function rightAngleMark(at: Point, from: Point, to: Point, size: number):
   ];
 }
 
-/** `n` short marks across the middle of segment a–b, perpendicular to it and `gap` apart. */
 export function tickMarks(a: Point, b: Point, n: number, length: number, gap: number): [Point, Point][] {
   const u = unit(a, b);
   const normal = [-u[1], u[0]];

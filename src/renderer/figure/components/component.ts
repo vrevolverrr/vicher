@@ -10,7 +10,6 @@ export interface Context {
   why: string;
 }
 
-/** A child as a definition's `check` sees it; its exact type is the view's concern. */
 export type Child = { readonly type: string; readonly id?: string } & Readonly<Record<string, unknown>>;
 
 export interface CheckContext {
@@ -18,20 +17,14 @@ export interface CheckContext {
   fail: (message: string) => never;
 }
 
-/** One node shape of an element, picked by the dimension its context sets. */
 export interface Variant<F extends Fields = Fields> {
   dimension: Dimension;
   fields: F;
 }
 
 type NodeIn<Type, F extends Fields, C> = { readonly type: Type } & Read<F> & (C extends readonly string[] ? { readonly children: readonly Child[] } : unknown);
-/** The node `check` reads: one per variant, told apart by `type`. */
 type CheckNode<Name, F extends Fields, V, C> = [keyof V] extends [never] ? NodeIn<Name, F, C> : { [K in keyof V & string]: V[K] extends Variant ? NodeIn<K, V[K]['fields'], C> : never }[keyof V & string];
 
-/**
- * One element the model can write. `fields` (or `variants`, one per node shape) declare its props; `children` names the
- * elements it may hold. See `docs/specs/figure-components.md` for each member.
- */
 export interface Definition<Name extends string = string, F extends Fields = Fields, V extends Readonly<Record<string, Variant>> = Readonly<Record<string, Variant>>, C extends readonly string[] | undefined = readonly string[] | undefined> {
   readonly name: Name;
   readonly summary: string;
