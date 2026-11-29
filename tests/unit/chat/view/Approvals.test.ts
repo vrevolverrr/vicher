@@ -229,6 +229,32 @@ describe('questions', () => {
   });
 });
 
+it('never answers a request that arrives while the last card fades out from a click on that card', async () => {
+  vi.useFakeTimers();
+  const removeAnimate = installFakeAnimate();
+  try {
+    const host = document.body.createDiv();
+    const card = open(host);
+    const first = card.ask(request(), new AbortController().signal);
+    const allow = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Allow once')!;
+    allow.click();
+    flushSync();
+    expect(await first).toBe(true);
+    let secondAnswer: boolean | undefined;
+    void card.ask({ ...request(), description: 'the second change' }, new AbortController().signal).then((value) => { secondAnswer = value; });
+
+    allow.click();
+    flushSync();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(secondAnswer).toBeUndefined();
+    expect(host.textContent).toContain('Allow the second change?');
+  } finally {
+    removeAnimate();
+    vi.useRealTimers();
+  }
+});
+
 it('ignores a second click on the last request while the card fades out', async () => {
   vi.useFakeTimers();
   const removeAnimate = installFakeAnimate();
