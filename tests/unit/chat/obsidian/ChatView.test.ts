@@ -17,6 +17,7 @@ import { VaultAttachments } from '@/attachments/obsidian/VaultAttachments';
 import type { VaultFileIndex } from '@/attachments/obsidian/VaultFileIndex';
 import { HighlightTour } from '@/tour/HighlightTour';
 import { installFakeAnimate } from '../../../fakeAnimate';
+import { failingFigureFence, figureFence } from '../../../fakeFigureSandbox';
 
 vi.mock('obsidian', () => {
   class Component {
@@ -50,13 +51,7 @@ vi.mock('obsidian', () => {
   };
 });
 
-// A figure's fence here holds what a program would return, as JSON; `!` starts one that fails.
-vi.mock('@/renderer/figure/view/FigureSandbox', () => ({
-  figureSandbox: {
-    warm: vi.fn(),
-    run: vi.fn((source: string) => Promise.resolve(source.startsWith('!') ? { ok: false, error: source.slice(1), repairable: true } : { ok: true, payload: JSON.parse(source) as unknown })),
-  },
-}));
+vi.mock('@/renderer/figure/view/FigureSandbox', () => import('../../../fakeFigureSandbox'));
 
 interface FakeSession extends AgentSession {
   input: string[];
@@ -198,8 +193,7 @@ describe('a dropped message', () => {
 });
 
 describe('figure repair', () => {
-  const fence = (source: string): string => '```figure\n' + source + '\n```';
-  const fixed = JSON.stringify({ params: {}, frames: [{ caption: '', root: { type: 'Node', props: { id: 'n', label: 'fixed' }, children: [] } }] });
+  const fixed = { params: {}, frames: [{ caption: '', root: { type: 'Node', props: { id: 'n', label: 'fixed' }, children: [] } }] };
   const wait = async (): Promise<void> => { for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(); };
 
   it('keeps the card and no waiting row through the hidden turn, puts its tool row in the reply, and shows the footer after', async () => {
@@ -208,7 +202,7 @@ describe('figure repair', () => {
     send('Draw it');
     await wait();
     const session = sessions.at(-1)!;
-    session.events.push({ type: 'text', delta: fence('!broken') });
+    session.events.push({ type: 'text', delta: failingFigureFence('broken') });
     session.events.push({ type: 'done', status: 'completed' });
     await wait();
     expect(session.input).toHaveLength(2);
@@ -220,7 +214,7 @@ describe('figure repair', () => {
     expect(panel().querySelectorAll('.vicher-reply')).toHaveLength(1);
     expect(panel().querySelector('.vicher-reply .vicher-tools-summary')?.textContent).toBe('Using Read');
     session.events.push({ type: 'tool', id: 't', name: 'Read', title: 'Read a', status: 'done' });
-    session.events.push({ type: 'text', delta: fence(fixed) });
+    session.events.push({ type: 'text', delta: figureFence(fixed) });
     session.events.push({ type: 'done', status: 'completed' });
     await wait();
     expect(panel().querySelector('.vicher-figure-node')?.textContent).toContain('fixed');

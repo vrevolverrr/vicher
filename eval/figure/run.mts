@@ -10,11 +10,9 @@ import { vicherProvider, type TurnVars } from '../VicherProvider';
 import { CASES, type FigureCase } from './cases';
 import type { FigureNode } from '@/renderer/figure/FigureData';
 import { figureError, runFigure } from '../../bench/figure/runProgram';
+import { asEndUserEnvironment } from '../../tests/asEndUserEnvironment';
 
-// Obsidian is never launched from a Claude Code session; drop that session's markers, as the tutoring eval does.
-for (const key of Object.keys(process.env)) {
-  if (/^CLAUDE(CODE$|_CODE_ENTRYPOINT$|_CODE_SESSION|_CODE_CHILD|_CODE_MESSAGING|_CODE_BRIDGE|_PID$)/.test(key)) delete process.env[key];
-}
+asEndUserEnvironment();
 
 const MODELS = { haiku: ['claude', 'haiku'], luna: ['codex', 'gpt-6-luna'] } as const;
 const HERE = path.dirname(new URL(import.meta.url).pathname);

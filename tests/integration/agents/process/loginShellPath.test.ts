@@ -9,6 +9,12 @@ describeUnix('login shell PATH for GUI-launched processes', () => {
   let directory: string;
   let loginBin: string;
 
+  function guiAppEnvironment(home: string): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = { ...originalEnv, HOME: home, PATH: '/usr/bin:/bin' };
+    for (const key of ['FNM_DIR', 'FNM_MULTISHELL_PATH', 'NVM_BIN', 'VOLTA_HOME', 'XDG_DATA_HOME']) delete env[key];
+    return env;
+  }
+
   beforeEach(() => {
     vi.resetModules();
     directory = mkdtempSync(path.join(tmpdir(), 'vicher login shell '));
@@ -17,11 +23,7 @@ describeUnix('login shell PATH for GUI-launched processes', () => {
     const cli = path.join(loginBin, 'vicher-login-probe');
     writeFileSync(cli, '#!/bin/sh\necho ok\n');
     chmodSync(cli, 0o755);
-    // Mirrors a GUI app: minimal PATH, and an empty home so no guessed location holds the CLI.
-    process.env = { ...originalEnv, HOME: directory, PATH: '/usr/bin:/bin' };
-    for (const key of ['FNM_DIR', 'FNM_MULTISHELL_PATH', 'NVM_BIN', 'VOLTA_HOME', 'XDG_DATA_HOME']) {
-      delete process.env[key];
-    }
+    process.env = guiAppEnvironment(directory);
   });
 
   afterEach(() => {

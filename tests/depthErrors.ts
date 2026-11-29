@@ -8,9 +8,8 @@ export function depthErrors(faces: readonly { v: Point3[] }[], order: readonly n
   const ahead: Point3 = [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), -Math.sin(e)];
   const dot = (p: Point3, q: Point3): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   const STEPS = 140;
-  // Per covered point: the depth and face last painted there, and the nearest.
-  const last = new Map<number, [number, number]>();
-  const nearest = new Map<number, [number, number]>();
+  const last = new Map<number, { depth: number; face: number }>();
+  const nearest = new Map<number, { depth: number; face: number }>();
   for (const index of order) {
     const pts = faces[index].v.map((p) => [dot(p, right), dot(p, up), dot(p, ahead)]);
     for (let t = 1; t + 1 < pts.length; t += 1) {
@@ -26,17 +25,17 @@ export function depthErrors(faces: readonly { v: Point3[] }[], order: readonly n
           if (s < 0 || w < 0 || s + w > 1) continue;
           const depth = p[2] + s * (q[2] - p[2]) + w * (r[2] - p[2]);
           const key = i * STEPS + j;
-          last.set(key, [depth, index]);
-          if (depth < (nearest.get(key)?.[0] ?? Infinity)) nearest.set(key, [depth, index]);
+          last.set(key, { depth, face: index });
+          if (depth < (nearest.get(key)?.depth ?? Infinity)) nearest.set(key, { depth, face: index });
         }
       }
     }
   }
   let wrong = 0;
   // A non-planar quad folding over itself is one fill on the canvas, so only another face on top is wrong.
-  for (const [key, [depth, face]] of last) {
-    const [near, nearFace] = nearest.get(key)!;
-    if (face !== nearFace && depth > near + 1e-6) wrong += 1;
+  for (const [key, { depth, face }] of last) {
+    const near = nearest.get(key)!;
+    if (face !== near.face && depth > near.depth + 1e-6) wrong += 1;
   }
   return wrong / last.size;
 }

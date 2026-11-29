@@ -102,16 +102,15 @@ describe('ContextChips', () => {
   it('toggles the note on click, and on Enter or Space from the chip itself', () => {
     show({ note: NOTE });
     const [chip] = chipEls();
-    /** Whether the page keeps its own handling of the key, such as scrolling for Space. */
-    const press = (key: string, target: HTMLElement = chip!) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const pressKeepsDefault = (key: string, target: HTMLElement = chip!) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
     chip!.click();
-    expect(press('Enter')).toBe(false);
-    expect(press(' ')).toBe(false);
+    expect(pressKeepsDefault('Enter')).toBe(false);
+    expect(pressKeepsDefault(' ')).toBe(false);
     expect(host.toggleNote).toHaveBeenCalledTimes(3);
 
-    press('a');
-    press('Enter', chip!.querySelector<HTMLElement>('.vicher-context-label')!);
+    pressKeepsDefault('a');
+    pressKeepsDefault('Enter', chip!.querySelector<HTMLElement>('.vicher-context-label')!);
     expect(host.toggleNote).toHaveBeenCalledTimes(3);
   });
 
